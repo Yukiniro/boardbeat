@@ -1,0 +1,11 @@
+[package]
+name = "keysound-core"
+description = "Platform-independent key tracking, key layout, sound packs and voice rendering"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+hound = "3"

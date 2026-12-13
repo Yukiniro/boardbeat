@@ -1,0 +1,142 @@
+{
+  "formatVersion": 1,
+  "id": "mx-blue",
+  "name": "MX Blue",
+  "author": "EricsSoundschmiede",
+  "license": "Recordings: \"Mechanical Keyboard 'Cherry Blue Switches'\" by EricsSoundschmiede, https://freesound.org/s/382057/ (CC0 1.0). Sliced and leveled for Keyslam.",
+  "source": "https://github.com/gumruyanzh/keyslam-packs/tree/main/examples/mx-blue",
+  "groups": {
+    "default": {
+      "down": [
+        "key-soft-1.wav",
+        "key-soft-2.wav",
+        "key-soft-3.wav",
+        "key-soft-4.wav",
+        "key-soft-5.wav",
+        "key-soft-6.wav",
+        "key-medium-1.wav",
+        "key-medium-2.wav",
+        "key-medium-3.wav",
+        "key-medium-4.wav",
+        "key-medium-5.wav",
+        "key-medium-6.wav",
+        "key-hard-1.wav",
+        "key-hard-2.wav",
+        "key-hard-3.wav",
+        "key-hard-4.wav",
+        "key-hard-5.wav",
+        "key-hard-6.wav"
+      ],
+      "up": [
+        "up-1.wav",
+        "up-2.wav",
+        "up-3.wav",
+        "up-4.wav",
+        "up-5.wav",
+        "up-6.wav"
+      ]
+    },
+    "space": {
+      "down": [
+        "wide-soft-1.wav",
+        "wide-soft-2.wav",
+        "wide-soft-3.wav",
+        "wide-soft-4.wav",
+        "wide-medium-1.wav",
+        "wide-medium-2.wav",
+        "wide-medium-3.wav",
+        "wide-medium-4.wav",
+        "wide-hard-1.wav",
+        "wide-hard-2.wav",
+        "wide-hard-3.wav",
+        "wide-hard-4.wav"
+      ],
+      "up": [
+        "up-1.wav",
+        "up-2.wav",
+        "up-3.wav",
+        "up-4.wav",
+        "up-5.wav",
+        "up-6.wav"
+      ]
+    },
+    "enter": {
+      "down": [
+        "wide-soft-1.wav",
+        "wide-soft-2.wav",
+        "wide-soft-3.wav",
+        "wide-soft-4.wav",
+        "wide-medium-1.wav",
+        "wide-medium-2.wav",
+        "wide-medium-3.wav",
+        "wide-medium-4.wav",
+        "wide-hard-1.wav",
+        "wide-hard-2.wav",
+        "wide-hard-3.wav",
+        "wide-hard-4.wav"
+      ],
+      "up": [
+        "up-1.wav",
+        "up-2.wav",
+        "up-3.wav",
+        "up-4.wav",
+        "up-5.wav",
+        "up-6.wav"
+      ]
+    },
+    "backspace": {
+      "down": [
+        "wide-soft-1.wav",
+        "wide-soft-2.wav",
+        "wide-soft-3.wav",
+        "wide-soft-4.wav",
+        "wide-medium-1.wav",
+        "wide-medium-2.wav",
+        "wide-medium-3.wav",
+        "wide-medium-4.wav",
+        "wide-hard-1.wav",
+        "wide-hard-2.wav",
+        "wide-hard-3.wav",
+        "wide-hard-4.wav"
+      ],
+      "up": [
+        "up-1.wav",
+        "up-2.wav",
+        "up-3.wav",
+        "up-4.wav",
+        "up-5.wav",
+        "up-6.wav"
+      ]
+    },
+    "modifier": {
+      "down": [
+        "key-soft-1.wav",
+        "key-soft-2.wav",
+        "key-soft-3.wav",
+        "key-soft-4.wav",
+        "key-soft-5.wav",
+        "key-soft-6.wav",
+        "key-medium-1.wav",
+        "key-medium-2.wav",
+        "key-medium-3.wav",
+        "key-medium-4.wav",
+        "key-medium-5.wav",
+        "key-medium-6.wav",
+        "key-hard-1.wav",
+        "key-hard-2.wav",
+        "key-hard-3.wav",
+        "key-hard-4.wav",
+        "key-hard-5.wav",
+        "key-hard-6.wav"
+      ],
+      "up": [
+        "up-1.wav",
+        "up-2.wav",
+        "up-3.wav",
+        "up-4.wav",
+        "up-5.wav",
+        "up-6.wav"
+      ]
+    }
+  }
+}
