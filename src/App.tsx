@@ -171,7 +171,7 @@ export default function App() {
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
-  return <main className="mx-auto flex min-h-svh max-w-md flex-col gap-5 px-5 py-6 select-none">{children}</main>;
+  return <main className="mx-auto flex min-h-svh max-w-md flex-col gap-4 px-5 py-5 select-none">{children}</main>;
 }
 
 function StatusLine({ status }: { status: Status }) {
