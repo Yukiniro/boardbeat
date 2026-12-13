@@ -3,7 +3,6 @@ name = "keysound-input"
 description = "Global, listen-only keyboard observation, normalized to keysound-core events"
 edition.workspace = true
 version.workspace = true
-license.workspace = true
 
 [dependencies]
 keysound-core.workspace = true
