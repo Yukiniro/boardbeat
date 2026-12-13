@@ -1,29 +1,41 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "keysound",
+  "productName": "Keysound",
   "version": "0.1.0",
   "identifier": "app.keysound.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
-    "devUrl": "http://localhost:1420",
+    "devUrl": "http://127.0.0.1:5391",
     "beforeBuildCommand": "npm run build",
     "frontendDist": "../dist"
   },
   "app": {
     "windows": [
       {
-        "title": "keysound",
-        "width": 800,
-        "height": 600
+        "label": "main",
+        "title": "Keysound",
+        "width": 440,
+        "height": 680,
+        "minWidth": 380,
+        "minHeight": 560,
+        "resizable": true
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
     }
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["app", "dmg"],
+    "category": "Utility",
+    "shortDescription": "Mechanical keyboard sounds while you type",
+    "macOS": {
+      "minimumSystemVersion": "10.15"
+    },
+    "resources": {
+      "../sounds/mx-blue/": "sounds/mx-blue/"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

@@ -1,3 +1,260 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { KeyboardIcon, LoaderCircleIcon, ShieldAlertIcon, Volume1Icon, Volume2Icon, VolumeXIcon } from "lucide-react";
+
+import { Keycap } from "@/components/keycap";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
+import { keysound, type SoundGroup, type Status } from "@/lib/keysound";
+import { cn } from "@/lib/utils";
+
+const POLL_MS = 1000;
+
+const PREVIEWS: { group: SoundGroup; label: string; hint: string; wide?: boolean }[] = [
+  { group: "default", label: "普通键", hint: "字母 · 数字 · 符号" },
+  { group: "modifier", label: "修饰键", hint: "Shift · ⌘ · ⌥ · ⌃" },
+  { group: "backspace", label: "退格", hint: "Delete" },
+  { group: "enter", label: "回车", hint: "Return · 小键盘 Enter" },
+  { group: "space", label: "空格", hint: "Space", wide: true },
+];
+
 export default function App() {
-  return <main />;
+  const [status, setStatus] = useState<Status | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [volume, setVolume] = useState<number | null>(null);
+  const dragging = useRef(false);
+
+  const apply = useCallback((next: Status) => {
+    setStatus(next);
+    setError(null);
+    if (!dragging.current) setVolume(next.volume);
+  }, []);
+
+  const run = useCallback(
+    (action: () => Promise<Status | void>) =>
+      action()
+        .then((next) => next && apply(next))
+        .catch((e) => setError(String(e))),
+    [apply],
+  );
+
+  useEffect(() => {
+    const tick = () => run(keysound.status);
+    tick();
+    const id = window.setInterval(tick, POLL_MS);
+    return () => window.clearInterval(id);
+  }, [run]);
+
+  if (!status) {
+    return (
+      <Shell>
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
+          {error ? (
+            <>
+              <ShieldAlertIcon className="size-6" />
+              <p className="text-sm font-medium text-foreground">无法连接到 Keysound 后台</p>
+              <p className="max-w-64 text-xs">请从 Keysound 应用中打开这个窗口。详细信息：{error}</p>
+            </>
+          ) : (
+            <>
+              <LoaderCircleIcon className="size-5 animate-spin" />
+              <p className="text-sm">正在载入音色…</p>
+            </>
+          )}
+        </div>
+      </Shell>
+    );
+  }
+
+  const listening = status.input.state === "running";
+  const enabled = !status.paused;
+  const shownVolume = volume ?? status.volume;
+  const VolumeIcon = shownVolume === 0 ? VolumeXIcon : shownVolume < 0.5 ? Volume1Icon : Volume2Icon;
+
+  return (
+    <Shell>
+      <header className="flex items-start justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <KeyboardIcon className="size-5" />
+            <h1 className="text-lg font-semibold tracking-tight">Keysound</h1>
+          </div>
+          <StatusLine status={status} />
+        </div>
+        <label className="flex items-center gap-2 pt-1 text-sm">
+          <span className="text-muted-foreground">{enabled ? "音效开" : "音效关"}</span>
+          <Switch
+            checked={enabled}
+            onCheckedChange={(on) => run(() => keysound.setPaused(!on))}
+            aria-label="音效开关"
+          />
+        </label>
+      </header>
+
+      <InputNotice status={status} onAction={run} />
+
+      {status.audio.state === "unavailable" && (
+        <Alert variant="destructive">
+          <VolumeXIcon />
+          <AlertTitle>找不到可用的音频输出</AlertTitle>
+          <AlertDescription>
+            请检查耳机或扬声器的连接。下次敲击时会自动重试。
+            <span className="block text-xs opacity-80">{status.audio.message}</span>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-medium">音量</h2>
+          <span className="text-sm tabular-nums text-muted-foreground">{Math.round(shownVolume * 100)}%</span>
+        </div>
+        <div className="flex items-center gap-3">
+          <VolumeIcon className="size-4 shrink-0 text-muted-foreground" />
+          <Slider
+            value={[shownVolume * 100]}
+            max={100}
+            step={1}
+            aria-label="音量"
+            onValueChange={([v]) => {
+              dragging.current = true;
+              setVolume(v / 100);
+              run(() => keysound.setVolume(v / 100));
+            }}
+            onValueCommit={() => {
+              dragging.current = false;
+            }}
+          />
+        </div>
+      </section>
+
+      <Separator />
+
+      <section className="space-y-3">
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-sm font-medium">试听</h2>
+          <span className="text-xs text-muted-foreground">点一下，听按下和回弹</span>
+        </div>
+        <div className="grid grid-cols-2 gap-2.5">
+          {PREVIEWS.map((p) => (
+            <Keycap key={p.group} label={p.label} hint={p.hint} wide={p.wide} onPress={() => run(() => keysound.preview(p.group))} />
+          ))}
+        </div>
+        {status.paused && <p className="text-xs text-muted-foreground">音效已关闭，但试听仍会发声。</p>}
+      </section>
+
+      <Separator />
+
+      <section className="grid grid-cols-3 gap-2 text-center">
+        <Stat label="本次敲击" value={status.stats.presses} />
+        <Stat label="回弹" value={status.stats.releases} />
+        <Stat label="长按重复已忽略" value={status.stats.repeatsIgnored} />
+      </section>
+
+      <footer className="mt-auto space-y-1.5 pt-2 text-xs text-muted-foreground">
+        <p>
+          音色 <span className="font-medium text-foreground">{status.pack.name}</span> · Cherry MX 青轴 · 录音{" "}
+          {status.pack.author} · CC0
+        </p>
+        <p>{listening ? "关闭窗口后 Keysound 会继续在菜单栏运行。" : "关闭窗口后可从菜单栏图标重新打开。"}</p>
+        {status.audio.state === "ready" && (
+          <p className="opacity-70">
+            输出 {(status.audio.sampleRate / 1000).toFixed(1)} kHz
+            {status.audio.bufferFrames ? ` · ${status.audio.bufferFrames} 帧低延迟缓冲` : " · 系统默认缓冲"}
+          </p>
+        )}
+      </footer>
+    </Shell>
+  );
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return <main className="mx-auto flex min-h-svh max-w-md flex-col gap-5 px-5 py-6 select-none">{children}</main>;
+}
+
+function StatusLine({ status }: { status: Status }) {
+  const { tone, text } = (() => {
+    switch (status.input.state) {
+      case "running":
+        return status.paused
+          ? { tone: "bg-amber-500", text: "已暂停，按键不会发声" }
+          : { tone: "bg-emerald-500", text: "正在为你在任何应用里的敲击配音" };
+      case "needsPermission":
+        return { tone: "bg-amber-500", text: "等待输入监控权限" };
+      case "unsupported":
+        return { tone: "bg-muted-foreground", text: "此系统暂不支持全局按键监听" };
+      case "failed":
+        return { tone: "bg-destructive", text: "按键监听没有启动" };
+    }
+  })();
+  return (
+    <p className="flex items-center gap-2 text-sm text-muted-foreground">
+      <span className={cn("size-2 rounded-full", tone)} />
+      {text}
+    </p>
+  );
+}
+
+function InputNotice({ status, onAction }: { status: Status; onAction: (a: () => Promise<Status | void>) => void }) {
+  switch (status.input.state) {
+    case "running":
+      return null;
+    case "needsPermission":
+      return (
+        <Alert>
+          <ShieldAlertIcon />
+          <AlertTitle>需要「输入监控」权限</AlertTitle>
+          <AlertDescription className="space-y-3">
+            <p>Keysound 只读取哪个键被按下和松开，用来播放对应的声音。它不会记录、保存或上传你输入的内容。</p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => onAction(keysound.requestPermission)}>
+                请求权限
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => onAction(keysound.openInputSettings)}>
+                打开系统设置
+              </Button>
+            </div>
+            <p className="text-xs">
+              在「隐私与安全性 → 输入监控」中打开 Keysound。授权后会自动开始；如果没有反应，
+              <button type="button" className="underline underline-offset-2" onClick={() => onAction(keysound.restart)}>
+                重新启动 Keysound
+              </button>
+              。
+            </p>
+          </AlertDescription>
+        </Alert>
+      );
+    case "unsupported":
+      return (
+        <Alert>
+          <KeyboardIcon />
+          <AlertTitle>首版只支持 macOS</AlertTitle>
+          <AlertDescription>当前系统还不能监听其他应用中的按键。试听和音量设置仍然可以使用。</AlertDescription>
+        </Alert>
+      );
+    case "failed":
+      return (
+        <Alert variant="destructive">
+          <ShieldAlertIcon />
+          <AlertTitle>按键监听启动失败</AlertTitle>
+          <AlertDescription className="space-y-2">
+            <p>{status.input.message}</p>
+            <Button size="sm" variant="outline" onClick={() => onAction(keysound.restart)}>
+              重新启动 Keysound
+            </Button>
+          </AlertDescription>
+        </Alert>
+      );
+  }
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-lg bg-muted/60 px-2 py-2.5">
+      <div className="text-lg font-semibold tabular-nums">{value.toLocaleString()}</div>
+      <div className="text-[11px] text-muted-foreground">{label}</div>
+    </div>
+  );
 }

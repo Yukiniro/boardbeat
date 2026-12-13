@@ -1,0 +1,42 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export type InputStatus =
+  | { state: "running" }
+  | { state: "needsPermission" }
+  | { state: "unsupported" }
+  | { state: "failed"; message: string };
+
+export type AudioStatus =
+  | { state: "starting" }
+  | { state: "ready"; sampleRate: number; bufferFrames: number | null }
+  | { state: "unavailable"; message: string };
+
+export type SoundGroup = "default" | "space" | "enter" | "backspace" | "modifier";
+
+export type Status = {
+  input: InputStatus;
+  audio: AudioStatus;
+  paused: boolean;
+  volume: number;
+  pack: { id: string; name: string; author: string; license: string; source: string | null };
+  stats: {
+    presses: number;
+    releases: number;
+    repeatsIgnored: number;
+    missedReleases: number;
+    orphanReleases: number;
+    repairedReleases: number;
+    resets: number;
+  };
+  voicesPlayed: number;
+};
+
+export const keysound = {
+  status: () => invoke<Status>("get_status"),
+  setVolume: (volume: number) => invoke<Status>("set_volume", { volume }),
+  setPaused: (paused: boolean) => invoke<Status>("set_paused", { paused }),
+  preview: (group: SoundGroup) => invoke<void>("preview", { group }),
+  requestPermission: () => invoke<Status>("request_input_permission"),
+  openInputSettings: () => invoke<void>("open_input_settings"),
+  restart: () => invoke<void>("restart_app"),
+};
