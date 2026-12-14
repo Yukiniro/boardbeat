@@ -137,6 +137,19 @@ export default function App() {
             }}
           />
         </div>
+        <label className="flex items-center justify-between gap-4 pt-1">
+          <span className="space-y-0.5">
+            <span className="block text-sm font-medium">开机自动启动</span>
+            <span className="block text-xs text-muted-foreground">
+              登录后在{trayName(status.platform)}静默运行，不弹出窗口
+            </span>
+          </span>
+          <Switch
+            checked={status.autostart}
+            onCheckedChange={(on) => run(() => keysound.setAutostart(on))}
+            aria-label="开机自动启动"
+          />
+        </label>
       </section>
 
       <Separator />

@@ -19,6 +19,7 @@ export type Status = {
   audio: AudioStatus;
   paused: boolean;
   volume: number;
+  autostart: boolean;
   pack: { id: string; name: string; author: string; license: string; source: string | null };
   stats: {
     presses: number;
@@ -36,6 +37,7 @@ export const keysound = {
   status: () => invoke<Status>("get_status"),
   setVolume: (volume: number) => invoke<Status>("set_volume", { volume }),
   setPaused: (paused: boolean) => invoke<Status>("set_paused", { paused }),
+  setAutostart: (enabled: boolean) => invoke<Status>("set_autostart", { enabled }),
   preview: (group: SoundGroup) => invoke<void>("preview", { group }),
   requestPermission: () => invoke<Status>("request_input_permission"),
   openInputSettings: () => invoke<void>("open_input_settings"),

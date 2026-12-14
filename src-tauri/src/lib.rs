@@ -11,12 +11,15 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::path::BaseDirectory;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, State, WindowEvent, Wry};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 use engine::{AudioStatus, Command, EngineHandle};
 use settings::{Settings, SettingsFile, clamp_volume};
 
 const PACK_RESOURCE: &str = "sounds/mx-blue";
 const PERMISSION_POLL: Duration = Duration::from_millis(1500);
+/// Passed by the login item, so a launch at login stays in the tray.
+const AUTOSTART_ARG: &str = "--autostart";
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "state", rename_all = "camelCase")]
@@ -38,6 +41,7 @@ struct AppState {
     settings: Mutex<Settings>,
     settings_file: SettingsFile,
     input: Mutex<Input>,
+    autostart: Mutex<bool>,
     pause_item: MenuItem<Wry>,
 }
 
@@ -49,6 +53,7 @@ struct Status {
     audio: AudioStatus,
     paused: bool,
     volume: f32,
+    autostart: bool,
     pack: PackInfo,
     stats: TrackerStats,
     voices_played: u64,
@@ -64,6 +69,7 @@ impl AppState {
             audio: engine.audio,
             paused: settings.paused,
             volume: settings.volume,
+            autostart: *self.autostart.lock().unwrap(),
             pack: self.pack.clone(),
             stats: engine.stats,
             voices_played: engine.voices_played,
@@ -127,6 +133,14 @@ fn set_volume(state: State<'_, AppState>, volume: f32) -> Status {
 fn set_paused(state: State<'_, AppState>, paused: bool) -> Status {
     state.set_paused(paused);
     state.status()
+}
+
+#[tauri::command]
+fn set_autostart(app: AppHandle, state: State<'_, AppState>, enabled: bool) -> Result<Status, String> {
+    let manager = app.autolaunch();
+    if enabled { manager.enable() } else { manager.disable() }.map_err(|e| e.to_string())?;
+    *state.autostart.lock().unwrap() = manager.is_enabled().unwrap_or(enabled);
+    Ok(state.status())
 }
 
 #[tauri::command]
@@ -223,9 +237,13 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         settings: Mutex::new(settings),
         settings_file,
         input: Mutex::new(Input { service: None, status: InputStatus::NeedsPermission }),
+        autostart: Mutex::new(app.autolaunch().is_enabled().unwrap_or(false)),
         pause_item,
     });
     app.state::<AppState>().start_input();
+    if !std::env::args().any(|arg| arg == AUTOSTART_ARG) {
+        show_settings(app.handle());
+    }
 
     let handle = app.handle().clone();
     std::thread::spawn(move || {
@@ -247,6 +265,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![AUTOSTART_ARG])))
         .setup(setup)
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -258,6 +277,7 @@ pub fn run() {
             get_status,
             set_volume,
             set_paused,
+            set_autostart,
             preview,
             request_input_permission,
             open_input_settings,
