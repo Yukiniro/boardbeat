@@ -18,6 +18,8 @@ struct Manifest {
     format_version: u32,
     id: String,
     name: String,
+    #[serde(default)]
+    description: Option<String>,
     author: String,
     license: String,
     #[serde(default)]
@@ -38,6 +40,8 @@ struct GroupFiles {
 pub struct PackInfo {
     pub id: String,
     pub name: String,
+    /// One line on how the pack sounds, shown next to its name.
+    pub description: Option<String>,
     pub author: String,
     pub license: String,
     pub source: Option<String>,
@@ -147,6 +151,7 @@ impl Soundpack {
             info: PackInfo {
                 id: manifest.id,
                 name: manifest.name,
+                description: manifest.description,
                 author: manifest.author,
                 license: manifest.license,
                 source: manifest.source,

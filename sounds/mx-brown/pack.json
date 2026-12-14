@@ -1,0 +1,103 @@
+{
+  "formatVersion": 1,
+  "id": "mx-brown",
+  "name": "MX Brown",
+  "description": "茶轴 · 轻微段落感，声音圆润",
+  "author": "majod",
+  "license": "Recording: \"Mechanical Keyboard Cherry MX Brown\" by majod, https://freesound.org/s/400167/ (CC0 1.0). Sliced and leveled by scripts/slice-recording.py.",
+  "source": "https://freesound.org/s/400167/",
+  "groups": {
+    "default": {
+      "down": [
+        "down-01.wav",
+        "down-02.wav",
+        "down-03.wav",
+        "down-04.wav",
+        "down-05.wav",
+        "down-06.wav",
+        "down-07.wav",
+        "down-08.wav",
+        "down-09.wav",
+        "down-10.wav",
+        "down-11.wav",
+        "down-12.wav",
+        "down-13.wav",
+        "down-14.wav",
+        "down-15.wav",
+        "down-16.wav",
+        "down-17.wav",
+        "down-18.wav"
+      ],
+      "up": [
+        "up-01.wav",
+        "up-02.wav",
+        "up-03.wav",
+        "up-04.wav",
+        "up-05.wav",
+        "up-06.wav",
+        "up-07.wav",
+        "up-08.wav"
+      ]
+    },
+    "space": {
+      "down": [
+        "space-01.wav",
+        "space-02.wav",
+        "space-03.wav",
+        "space-04.wav",
+        "space-05.wav",
+        "space-06.wav"
+      ],
+      "up": [
+        "up-01.wav",
+        "up-02.wav",
+        "up-03.wav",
+        "up-04.wav",
+        "up-05.wav",
+        "up-06.wav",
+        "up-07.wav",
+        "up-08.wav"
+      ]
+    },
+    "enter": {
+      "down": [
+        "wide-01.wav",
+        "wide-02.wav",
+        "wide-03.wav",
+        "wide-04.wav",
+        "wide-05.wav",
+        "wide-06.wav"
+      ],
+      "up": [
+        "up-01.wav",
+        "up-02.wav",
+        "up-03.wav",
+        "up-04.wav",
+        "up-05.wav",
+        "up-06.wav",
+        "up-07.wav",
+        "up-08.wav"
+      ]
+    },
+    "backspace": {
+      "down": [
+        "wide-01.wav",
+        "wide-02.wav",
+        "wide-03.wav",
+        "wide-04.wav",
+        "wide-05.wav",
+        "wide-06.wav"
+      ],
+      "up": [
+        "up-01.wav",
+        "up-02.wav",
+        "up-03.wav",
+        "up-04.wav",
+        "up-05.wav",
+        "up-06.wav",
+        "up-07.wav",
+        "up-08.wav"
+      ]
+    }
+  }
+}
