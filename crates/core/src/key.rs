@@ -58,6 +58,7 @@ physical_keys! {
     ControlRight => "ControlRight",
     ArrowLeft => "ArrowLeft", ArrowDown => "ArrowDown", ArrowUp => "ArrowUp",
     ArrowRight => "ArrowRight",
+    PrintScreen => "PrintScreen", ScrollLock => "ScrollLock", Pause => "Pause",
     Insert => "Insert", Delete => "Delete", Home => "Home", End => "End",
     PageUp => "PageUp", PageDown => "PageDown", IntlYen => "IntlYen",
     NumLock => "NumLock", NumpadEqual => "NumpadEqual", NumpadDivide => "NumpadDivide",

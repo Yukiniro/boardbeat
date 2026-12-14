@@ -7,7 +7,8 @@ const MAIN_BLOCK_UNITS: f32 = 15.0;
 
 /// Horizontal center of a key cap, in key units from the left edge of a
 /// MacBook-style ANSI main block. Arrows sit in the bottom-right corner as on
-/// a laptop. The navigation cluster and the numpad lie past the right edge.
+/// a laptop. The navigation cluster (with Print Screen, Scroll Lock and Pause
+/// above it) and the numpad lie past the right edge.
 pub fn key_center_x(key: PhysicalKey) -> f32 {
     match key {
         Escape => 0.5,
@@ -42,6 +43,7 @@ pub fn key_center_x(key: PhysicalKey) -> f32 {
         MetaRight => 10.375, AltRight => 11.5, ContextMenu => 12.0, ControlRight => 12.5,
         ArrowLeft => 12.5, ArrowDown => 13.5, ArrowUp => 13.5, ArrowRight => 14.5,
 
+        PrintScreen => 15.5, ScrollLock => 16.5, Pause => 17.5,
         Insert => 15.5, Delete => 15.5, Home => 16.5, End => 16.5,
         PageUp => 17.5, PageDown => 17.5,
         AudioVolumeMute => 15.5, AudioVolumeDown => 16.5, AudioVolumeUp => 17.5,
