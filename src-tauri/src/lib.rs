@@ -7,16 +7,17 @@ use std::time::Duration;
 use keysound_core::{PackInfo, SoundGroup, Soundpack, TrackerStats};
 use keysound_input::{InputError, InputService, Permission};
 use serde::Serialize;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::path::BaseDirectory;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, State, WindowEvent, Wry};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 use engine::{AudioStatus, Command, EngineHandle};
-use settings::{Settings, SettingsFile, clamp_volume};
+use settings::{DEFAULT_PACK, Settings, SettingsFile, clamp_volume};
 
-const PACK_RESOURCE: &str = "sounds/mx-blue";
+const SOUNDS_RESOURCE: &str = "sounds";
+const PACK_MENU_PREFIX: &str = "pack:";
 const PERMISSION_POLL: Duration = Duration::from_millis(1500);
 /// Passed by the login item, so a launch at login stays in the tray.
 const AUTOSTART_ARG: &str = "--autostart";
@@ -37,7 +38,8 @@ struct Input {
 
 struct AppState {
     engine: EngineHandle,
-    pack: PackInfo,
+    packs: Vec<Arc<Soundpack>>,
+    pack_items: Vec<CheckMenuItem<Wry>>,
     settings: Mutex<Settings>,
     settings_file: SettingsFile,
     input: Mutex<Input>,
@@ -55,13 +57,14 @@ struct Status {
     volume: f32,
     autostart: bool,
     pack: PackInfo,
+    packs: Vec<PackInfo>,
     stats: TrackerStats,
     voices_played: u64,
 }
 
 impl AppState {
     fn status(&self) -> Status {
-        let settings = *self.settings.lock().unwrap();
+        let settings = self.settings.lock().unwrap().clone();
         let engine = self.engine.status();
         Status {
             platform: std::env::consts::OS,
@@ -70,7 +73,8 @@ impl AppState {
             paused: settings.paused,
             volume: settings.volume,
             autostart: *self.autostart.lock().unwrap(),
-            pack: self.pack.clone(),
+            pack: self.pack(&settings.pack).info.clone(),
+            packs: self.packs.iter().map(|p| p.info.clone()).collect(),
             stats: engine.stats,
             voices_played: engine.voices_played,
         }
@@ -80,7 +84,22 @@ impl AppState {
         let mut settings = self.settings.lock().unwrap();
         change(&mut settings);
         self.settings_file.save(&settings);
-        *settings
+        settings.clone()
+    }
+
+    /// The pack with this id, or the first pack when the id is unknown
+    /// (e.g. a pack that a newer version removed).
+    fn pack(&self, id: &str) -> &Arc<Soundpack> {
+        self.packs.iter().find(|p| p.info.id == id).unwrap_or(&self.packs[0])
+    }
+
+    fn set_pack(&self, id: &str) {
+        let pack = Arc::clone(self.pack(id));
+        self.update_settings(|s| s.pack = pack.info.id.clone());
+        self.engine.send(Command::SetPack(Arc::clone(&pack)));
+        for item in &self.pack_items {
+            let _ = item.set_checked(item.id().as_ref() == pack_menu_id(&pack.info.id));
+        }
     }
 
     fn set_paused(&self, paused: bool) {
@@ -116,6 +135,34 @@ fn pause_label(paused: bool) -> &'static str {
     if paused { "恢复音效" } else { "暂停音效" }
 }
 
+fn pack_menu_id(pack: &str) -> String {
+    format!("{PACK_MENU_PREFIX}{pack}")
+}
+
+/// Loads every pack under the bundled sounds directory. A broken pack is
+/// skipped so it cannot keep the app from starting.
+fn load_packs(dir: &std::path::Path) -> Result<Vec<Arc<Soundpack>>, Box<dyn std::error::Error>> {
+    let mut packs = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        let path = entry?.path();
+        if !path.join("pack.json").is_file() {
+            continue;
+        }
+        match Soundpack::load_dir(&path) {
+            Ok(pack) => packs.push(Arc::new(pack)),
+            Err(e) => eprintln!("skipping sound pack {}: {e}", path.display()),
+        }
+    }
+    // The default pack first, so it is also the fallback.
+    packs.sort_by(|a, b| {
+        (a.info.id != DEFAULT_PACK, &a.info.name).cmp(&(b.info.id != DEFAULT_PACK, &b.info.name))
+    });
+    if packs.is_empty() {
+        return Err(format!("no sound packs found in {}", dir.display()).into());
+    }
+    Ok(packs)
+}
+
 #[tauri::command]
 fn get_status(state: State<'_, AppState>) -> Status {
     state.status()
@@ -141,6 +188,12 @@ fn set_autostart(app: AppHandle, state: State<'_, AppState>, enabled: bool) -> R
     if enabled { manager.enable() } else { manager.disable() }.map_err(|e| e.to_string())?;
     *state.autostart.lock().unwrap() = manager.is_enabled().unwrap_or(enabled);
     Ok(state.status())
+}
+
+#[tauri::command]
+fn set_pack(state: State<'_, AppState>, id: String) -> Status {
+    state.set_pack(&id);
+    state.status()
 }
 
 #[tauri::command]
@@ -187,16 +240,32 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(target_os = "macos")]
     app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
-    let pack_dir = app.path().resolve(PACK_RESOURCE, BaseDirectory::Resource)?;
-    let pack = Arc::new(Soundpack::load_dir(&pack_dir)?);
+    let packs = load_packs(&app.path().resolve(SOUNDS_RESOURCE, BaseDirectory::Resource)?)?;
     let settings_file = SettingsFile::new(&app.path().app_config_dir()?);
     let settings = settings_file.load();
-    let engine = engine::spawn(Arc::clone(&pack), settings.volume, settings.paused);
+    let pack = packs.iter().find(|p| p.info.id == settings.pack).unwrap_or(&packs[0]);
+    let engine = engine::spawn(Arc::clone(pack), settings.volume, settings.paused);
+    let pack_items = packs
+        .iter()
+        .map(|p| {
+            let label = match &p.info.description {
+                Some(d) => format!("{} — {d}", p.info.name),
+                None => p.info.name.clone(),
+            };
+            CheckMenuItem::with_id(app, pack_menu_id(&p.info.id), label, true, p.info.id == pack.info.id, None::<&str>)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let pack_refs: Vec<&dyn tauri::menu::IsMenuItem<Wry>> =
+        pack_items.iter().map(|i| i as &dyn tauri::menu::IsMenuItem<Wry>).collect();
+    let pack_menu = Submenu::with_items(app, "音色", true, &pack_refs)?;
 
     let pause_item = MenuItem::with_id(app, "pause", pause_label(settings.paused), true, None::<&str>)?;
     let open_item = MenuItem::with_id(app, "open", "打开设置…", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", "退出 Keysound", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&pause_item, &open_item, &PredefinedMenuItem::separator(app)?, &quit_item])?;
+    let menu = Menu::with_items(
+        app,
+        &[&pause_item, &pack_menu, &open_item, &PredefinedMenuItem::separator(app)?, &quit_item],
+    )?;
     let mut tray = TrayIconBuilder::with_id("keysound")
         .tooltip("Keysound 键盘音效")
         .menu(&menu)
@@ -218,7 +287,11 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             }
             "open" => show_settings(app),
             "quit" => app.exit(0),
-            _ => {}
+            id => {
+                if let Some(pack) = id.strip_prefix(PACK_MENU_PREFIX) {
+                    app.state::<AppState>().set_pack(pack);
+                }
+            }
         });
     #[cfg(target_os = "macos")]
     {
@@ -233,7 +306,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     app.manage(AppState {
         engine,
-        pack: pack.info.clone(),
+        packs: packs.clone(),
+        pack_items,
         settings: Mutex::new(settings),
         settings_file,
         input: Mutex::new(Input { service: None, status: InputStatus::NeedsPermission }),
@@ -278,6 +352,7 @@ pub fn run() {
             set_volume,
             set_paused,
             set_autostart,
+            set_pack,
             preview,
             request_input_permission,
             open_input_settings,

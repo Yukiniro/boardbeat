@@ -4,10 +4,11 @@ import { KeyboardIcon, LoaderCircleIcon, ShieldAlertIcon, Volume1Icon, Volume2Ic
 import { Keycap } from "@/components/keycap";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { keysound, type SoundGroup, type Status } from "@/lib/keysound";
+import { keysound, type PackInfo, type SoundGroup, type Status } from "@/lib/keysound";
 import { cn } from "@/lib/utils";
 
 const POLL_MS = 1000;
@@ -156,6 +157,45 @@ export default function App() {
 
       <section className="space-y-3">
         <div className="flex items-baseline justify-between">
+          <h2 className="text-sm font-medium">音色</h2>
+          <span className="text-xs text-muted-foreground">选中后会先播放一声</span>
+        </div>
+        <RadioGroup
+          value={status.pack.id}
+          onValueChange={(id) =>
+            run(async () => {
+              const next = await keysound.setPack(id);
+              await keysound.preview("default");
+              return next;
+            })
+          }
+          className="grid-cols-2 gap-2.5"
+          aria-label="音色"
+        >
+          {status.packs.map((pack) => (
+            <label
+              key={pack.id}
+              className={cn(
+                "flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 transition-colors hover:bg-muted/50",
+                pack.id === status.pack.id && "border-primary bg-muted/60",
+              )}
+            >
+              <RadioGroupItem value={pack.id} />
+              <span className="text-sm font-medium">{pack.name}</span>
+              <span className="ml-auto text-xs text-muted-foreground">{describe(pack).kind}</span>
+            </label>
+          ))}
+        </RadioGroup>
+        <p className="text-xs text-muted-foreground">
+          {describe(status.pack).feel}
+          {describe(status.pack).feel && " · "}录音 {status.pack.author} · CC0
+        </p>
+      </section>
+
+      <Separator />
+
+      <section className="space-y-3">
+        <div className="flex items-baseline justify-between">
           <h2 className="text-sm font-medium">试听</h2>
           <span className="text-xs text-muted-foreground">点一下，听按下和回弹</span>
         </div>
@@ -167,18 +207,11 @@ export default function App() {
         {status.paused && <p className="text-xs text-muted-foreground">音效已关闭，但试听仍会发声。</p>}
       </section>
 
-      <Separator />
-
-      <section className="grid grid-cols-3 gap-2 text-center">
-        <Stat label="本次敲击" value={status.stats.presses} />
-        <Stat label="回弹" value={status.stats.releases} />
-        <Stat label="长按重复已忽略" value={status.stats.repeatsIgnored} />
-      </section>
 
       <footer className="mt-auto space-y-1.5 pt-2 text-xs text-muted-foreground">
-        <p>
-          音色 <span className="font-medium text-foreground">{status.pack.name}</span> · Cherry MX 青轴 · 录音{" "}
-          {status.pack.author} · CC0
+        <p className="tabular-nums">
+          本次 {status.stats.presses.toLocaleString()} 次敲击 · {status.stats.releases.toLocaleString()} 次回弹
+          {status.stats.repeatsIgnored > 0 && ` · 忽略 ${status.stats.repeatsIgnored.toLocaleString()} 次长按重复`}
         </p>
         <p>
           {listening
@@ -276,11 +309,8 @@ function InputNotice({ status, onAction }: { status: Status; onAction: (a: () =>
   }
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-lg bg-muted/60 px-2 py-2.5">
-      <div className="text-lg font-semibold tabular-nums">{value.toLocaleString()}</div>
-      <div className="text-[11px] text-muted-foreground">{label}</div>
-    </div>
-  );
+/** Pack descriptions read "青轴 · 清脆的咔嗒声": the switch type, then how it sounds. */
+function describe(pack: PackInfo): { kind: string | null; feel: string | null } {
+  const [kind, ...rest] = (pack.description ?? "").split(" · ");
+  return rest.length ? { kind, feel: rest.join(" · ") } : { kind: null, feel: kind || null };
 }

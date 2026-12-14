@@ -41,7 +41,7 @@
       }
     },
     "resources": {
-      "../sounds/mx-blue/": "sounds/mx-blue/"
+      "../sounds/": "sounds/"
     },
     "icon": [
       "icons/32x32.png",

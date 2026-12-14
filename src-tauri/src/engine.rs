@@ -30,6 +30,7 @@ pub enum Command {
     SetVolume(f32),
     SetPaused(bool),
     Preview(SoundGroup),
+    SetPack(Arc<Soundpack>),
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -153,6 +154,7 @@ impl Engine {
             }
             Command::SetVolume(volume) => self.volume = volume,
             Command::SetPaused(paused) => self.paused = paused,
+            Command::SetPack(pack) => self.pack = pack,
             Command::Preview(group) => {
                 let key = preview_key(group);
                 self.play(Strike::Down(key), Duration::ZERO);

@@ -2,16 +2,19 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub const DEFAULT_PACK: &str = "mx-blue";
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     pub volume: f32,
     pub paused: bool,
+    pub pack: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { volume: 0.6, paused: false }
+        Settings { volume: 0.6, paused: false, pack: DEFAULT_PACK.to_owned() }
     }
 }
 

@@ -13,6 +13,15 @@ export type AudioStatus =
 
 export type SoundGroup = "default" | "space" | "enter" | "backspace" | "modifier";
 
+export type PackInfo = {
+  id: string;
+  name: string;
+  description: string | null;
+  author: string;
+  license: string;
+  source: string | null;
+};
+
 export type Status = {
   platform: "macos" | "windows" | (string & {});
   input: InputStatus;
@@ -20,7 +29,8 @@ export type Status = {
   paused: boolean;
   volume: number;
   autostart: boolean;
-  pack: { id: string; name: string; author: string; license: string; source: string | null };
+  pack: PackInfo;
+  packs: PackInfo[];
   stats: {
     presses: number;
     releases: number;
@@ -38,6 +48,7 @@ export const keysound = {
   setVolume: (volume: number) => invoke<Status>("set_volume", { volume }),
   setPaused: (paused: boolean) => invoke<Status>("set_paused", { paused }),
   setAutostart: (enabled: boolean) => invoke<Status>("set_autostart", { enabled }),
+  setPack: (id: string) => invoke<Status>("set_pack", { id }),
   preview: (group: SoundGroup) => invoke<void>("preview", { group }),
   requestPermission: () => invoke<Status>("request_input_permission"),
   openInputSettings: () => invoke<void>("open_input_settings"),
