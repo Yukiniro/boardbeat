@@ -205,7 +205,7 @@ fn run(sink: Sink, stop: Arc<AtomicBool>, ready: mpsc::SyncSender<Result<(), Inp
         )
     };
     let Some(port) = port else {
-        let _ = ready.send(Err(InputError::TapCreateFailed));
+        let _ = ready.send(Err(InputError::SystemRefused));
         return;
     };
     let (Some(source), Some(run_loop)) =
