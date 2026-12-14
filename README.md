@@ -1,6 +1,6 @@
 # Keysound
 
-Keysound 是一个常驻 macOS 菜单栏和 Windows 系统托盘的机械键盘音效应用。你在任何应用里打字，它都会按每个物理键播放对应的 Cherry MX 青轴录音：按下时出一声，松开时出一声回弹，长按时系统的自动重复不会追加声音。
+Keysound 是一个常驻 macOS 菜单栏和 Windows 系统托盘的机械键盘音效应用。你在任何应用里打字，它都会按每个物理键播放机械键盘录音（内置青轴、茶轴、红轴、黑轴四种音色）：按下时出一声，松开时出一声回弹，长按时系统的自动重复不会追加声音。
 
 它只旁听键盘事件，不拦截也不修改，原应用照常收到你的输入。它只读取"哪个物理键按下或松开"，不记录、不保存、不上传你输入的内容。
 
@@ -10,8 +10,11 @@ Keysound 是一个常驻 macOS 菜单栏和 Windows 系统托盘的机械键盘�
 - 空格、回车（含小键盘 Enter）、退格、修饰键各用自己的样本组，其余键共用普通键样本组。
 - 每次敲击随机选一条录音，并对响度和音高做轻微变化，同一条录音不会连续出现两次。每个键还有固定的微小音高差，听起来像同一把键盘上的不同键。
 - 按键在键盘上的左右位置决定立体声声像，左手区偏左，右手区偏右。
-- 菜单栏或托盘可以暂停、恢复、打开设置和退出。在 Windows 上，左键单击托盘图标打开设置，右键弹出菜单。设置窗口提供音效开关、音量和五种声音的试听，关闭窗口后应用继续在后台运行。
-- 音量和暂停状态会保存，下次启动时恢复。
+- 四种内置音色：MX Blue（青轴）、MX Brown（茶轴）、MX Red（红轴）、MX Black（黑轴），响度已对齐到同一水平，可以在设置窗口或托盘的"音色"子菜单里随时切换，切换立即生效。
+- 菜单栏或托盘可以暂停、恢复、切换音色、打开设置和退出。在 Windows 上，左键单击托盘图标打开设置，右键弹出菜单。设置窗口提供音效开关、音量、音色、开机自启动和五种声音的试听，关闭窗口后应用继续在后台运行。
+- 运行中切换系统默认输出设备（例如连上蓝牙耳机或拔掉耳机）时，1 秒内自动改用新设备。
+- 可以设置开机自动启动：登录后静默运行在菜单栏或托盘，不弹出窗口（macOS 用 LaunchAgent，Windows 用注册表启动项）。
+- 音量、暂停状态和所选音色会保存，下次启动时恢复。
 
 ## 运行要求
 
@@ -46,7 +49,25 @@ npm run tauri build
 - **macOS**：产物在 `target/release/bundle/macos/Keysound.app` 和 `target/release/bundle/dmg/`。当前没有签名和公证，第一次打开时请在 Finder 中右键点击应用，再选"打开"。
 - **Windows**：产物是 `target/release/bundle/nsis/` 下的安装程序，界面有简体中文和英文。当前没有代码签名，SmartScreen 可能提示"已保护你的电脑"，点"更多信息 → 仍要运行"即可。
 
-每个平台只能打包自己的产物，要在对应系统上执行构建。
+每个平台只能打包自己的产物，要在对应系统上执行构建。也可以直接用 GitHub Actions 打包，见下一节。
+
+## 持续集成与发布
+
+仓库里有两个 GitHub Actions 工作流：
+
+- `ci`：每次推送和 PR 都在 Ubuntu、macOS、Windows 上跑前端构建、`cargo test --workspace` 和 `cargo clippy -D warnings`。
+- `build`：推送到 `main` 时构建 macOS（Apple 芯片和 Intel）的 `.dmg` 和 Windows 的 NSIS 安装程序，在该次运行页面的 Artifacts 里下载。也可以在 Actions 页面手动运行。
+
+发布新版本时，先把 `src-tauri/tauri.conf.json` 和 `package.json` 里的版本号改好，再推一个 `v` 开头的标签：
+
+```bash
+git tag v0.2.0
+git push github v0.2.0
+```
+
+`build` 会为这个标签创建一个草稿 Release 并附上三个安装包，在 GitHub 上检查后手动发布。
+
+macOS 包只做了 ad-hoc 签名（没有 Apple 开发者证书），所以：首次打开仍需在 Finder 中右键选"打开"；每个新版本的签名都不同，更新后 macOS 可能要求重新打开"输入监控"权限，在系统设置里把旧的 Keysound 关掉再打开即可。
 
 ## 测试
 
@@ -87,8 +108,8 @@ crates/core     平台无关的核心：物理键、键位与声像、音色分�
 crates/input    全局键盘监听：macOS 只监听的 Core Graphics 事件 tap，Windows 低级键盘钩子，按键解码和按住状态对账
 src-tauri       Tauri 应用：音频线程（rodio）、菜单栏和托盘、设置持久化、权限流程、前端命令
 src             设置窗口（React、Tailwind、shadcn/ui）
-sounds/mx-blue  内置音色包
-scripts         音色包导入脚本
+sounds          内置音色包，每个子目录一个，启动时全部加载
+scripts         音色包导入和切片脚本
 ```
 
 整条链路是：系统按键事件 → `keysound-input` 归一成物理键的按下、松开、对账释放和重置 → 音频线程里的 `KeyTracker` 决定哪些事件出声 → `VoicePicker` 选录音并计算增益、音高和声像 → `render` 生成这次的声音 → rodio 混音输出（macOS 用 CoreAudio，Windows 用 WASAPI）。输入回调只往通道里推一个事件，不碰音频设备。
@@ -103,11 +124,29 @@ scripts         音色包导入脚本
 - Windows 不允许普通程序监听以管理员身份运行的窗口（例如任务管理器、管理员终端），焦点在这些窗口时不会出声。需要的话，可以以管理员身份运行 Keysound。
 - Windows 的锁屏、UAC 确认框和 Ctrl+Alt+Del 界面上不会出声。
 - Windows 上由软件模拟的按键（例如按键精灵、AutoHotkey 发出的按键）会被忽略，只有真实敲击才出声。
-- 运行中切换默认输出设备（例如连上蓝牙耳机）时，声音会留在原设备上，直到原设备报错后才自动切换。重新打开应用即可使用新设备。
 - 睡眠唤醒、锁屏或权限变化期间丢失的松开事件，会由每 250 毫秒一次的按住状态对账静默修复。
 
 ## 音源
 
-内置的 MX Blue 音色包来自 [Keyslam 示例包](https://github.com/gumruyanzh/keyslam-packs/tree/main/examples/mx-blue)，由 EricsSoundschmiede 在 Freesound 发布的录音 [Mechanical Keyboard 'Cherry Blue Switches'](https://freesound.org/s/382057/) 切分而成，以 CC0 1.0 发布。`scripts/import-keyslam-pack.py` 可以把其他 Keyslam 格式的音色包转换成本项目的格式。
+四个内置音色都来自以 CC0 1.0 发布的 Freesound 录音：
 
-音色包格式见 `sounds/mx-blue/pack.json`：每个分组（`default`、`space`、`enter`、`backspace`、`modifier`）列出按下（`down`）和回弹（`up`）录音，缺失的分组回退到 `default`。
+| 音色 | 录音 | 作者 |
+| --- | --- | --- |
+| MX Blue（青轴） | [Mechanical Keyboard 'Cherry Blue Switches'](https://freesound.org/s/382057/) | EricsSoundschmiede |
+| MX Brown（茶轴） | [Mechanical Keyboard Cherry MX Brown](https://freesound.org/s/400167/) | majod |
+| MX Red（红轴） | [Keyboard clicking typing Cherry Red Mechanical](https://freesound.org/s/499773/) | handygaber |
+| MX Black（黑轴） | [leopold fc980m pd cherry mx black.flac](https://freesound.org/s/628325/) | ujonathan |
+
+MX Blue 用的是 [Keyslam 示例包](https://github.com/gumruyanzh/keyslam-packs/tree/main/examples/mx-blue)里已经切好的样本，`scripts/import-keyslam-pack.py` 可以把其他 Keyslam 格式的音色包转换成本项目的格式。
+
+另外三个是用 `scripts/slice-recording.py` 从整段打字录音里切出来的：找出每次按下的起音和随后较轻的回弹，去掉混进第二次敲击的片段，按低频能量挑出空格和回车、退格用的大键样本，再把响度对齐。需要 ffmpeg 和 numpy：
+
+```bash
+python3 scripts/slice-recording.py recording.ogg sounds/mx-brown \
+  --id mx-brown --name "MX Brown" --description "茶轴 · 轻微段落感，声音圆润" \
+  --author majod --title "Mechanical Keyboard Cherry MX Brown" --freesound-id 400167 --gain-db 1.7
+```
+
+`--gain-db` 用来微调整体响度。调整方法：用 `render` 示例给每个音色渲染同一段打字，用 `ffmpeg -i out/typing.wav -af ebur128 -f null -` 测出积分响度，补到和 MX Blue 一样的 -32 LUFS。
+
+音色包格式见 `sounds/*/pack.json`：`name` 和 `description`（"轴体 · 听感"）显示在设置窗口里；每个分组（`default`、`space`、`enter`、`backspace`、`modifier`）列出按下（`down`）和回弹（`up`）录音，缺失的分组回退到 `default`。在 `sounds/` 下新建一个目录放入 `pack.json` 和 WAV 文件，下次启动就会出现在音色列表里，`cargo test` 也会自动校验它。
