@@ -12,13 +12,22 @@ import { cn } from "@/lib/utils";
 
 const POLL_MS = 1000;
 
-const PREVIEWS: { group: SoundGroup; label: string; hint: string; wide?: boolean }[] = [
-  { group: "default", label: "普通键", hint: "字母 · 数字 · 符号" },
-  { group: "modifier", label: "修饰键", hint: "Shift · ⌘ · ⌥ · ⌃" },
-  { group: "backspace", label: "退格", hint: "Delete" },
-  { group: "enter", label: "回车", hint: "Return · 小键盘 Enter" },
-  { group: "space", label: "空格", hint: "Space", wide: true },
-];
+type Preview = { group: SoundGroup; label: string; hint: string; wide?: boolean };
+
+function previews(platform: string): Preview[] {
+  const mac = platform === "macos";
+  return [
+    { group: "default", label: "普通键", hint: "字母 · 数字 · 符号" },
+    { group: "modifier", label: "修饰键", hint: mac ? "Shift · ⌘ · ⌥ · ⌃" : "Shift · Ctrl · Alt · Win" },
+    { group: "backspace", label: "退格", hint: mac ? "Delete" : "Backspace" },
+    { group: "enter", label: "回车", hint: mac ? "Return · 小键盘 Enter" : "Enter · 小键盘 Enter" },
+    { group: "space", label: "空格", hint: "Space", wide: true },
+  ];
+}
+
+function trayName(platform: string) {
+  return platform === "windows" ? "系统托盘" : "菜单栏";
+}
 
 export default function App() {
   const [status, setStatus] = useState<Status | null>(null);
@@ -138,7 +147,7 @@ export default function App() {
           <span className="text-xs text-muted-foreground">点一下，听按下和回弹</span>
         </div>
         <div className="grid grid-cols-2 gap-2.5">
-          {PREVIEWS.map((p) => (
+          {previews(status.platform).map((p) => (
             <Keycap key={p.group} label={p.label} hint={p.hint} wide={p.wide} onPress={() => run(() => keysound.preview(p.group))} />
           ))}
         </div>
@@ -158,7 +167,11 @@ export default function App() {
           音色 <span className="font-medium text-foreground">{status.pack.name}</span> · Cherry MX 青轴 · 录音{" "}
           {status.pack.author} · CC0
         </p>
-        <p>{listening ? "关闭窗口后 Keysound 会继续在菜单栏运行。" : "关闭窗口后可从菜单栏图标重新打开。"}</p>
+        <p>
+          {listening
+            ? `关闭窗口后 Keysound 会继续在${trayName(status.platform)}运行。`
+            : `关闭窗口后可从${trayName(status.platform)}图标重新打开。`}
+        </p>
         {status.audio.state === "ready" && (
           <p className="opacity-70">
             输出 {(status.audio.sampleRate / 1000).toFixed(1)} kHz
@@ -230,7 +243,7 @@ function InputNotice({ status, onAction }: { status: Status; onAction: (a: () =>
       return (
         <Alert>
           <KeyboardIcon />
-          <AlertTitle>首版只支持 macOS</AlertTitle>
+          <AlertTitle>目前只支持 macOS 和 Windows</AlertTitle>
           <AlertDescription>当前系统还不能监听其他应用中的按键。试听和音量设置仍然可以使用。</AlertDescription>
         </Alert>
       );

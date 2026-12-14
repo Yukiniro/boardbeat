@@ -9,7 +9,7 @@ use keysound_input::{InputError, InputService, Permission};
 use serde::Serialize;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::path::BaseDirectory;
-use tauri::tray::TrayIconBuilder;
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, State, WindowEvent, Wry};
 
 use engine::{AudioStatus, Command, EngineHandle};
@@ -44,6 +44,7 @@ struct AppState {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Status {
+    platform: &'static str,
     input: InputStatus,
     audio: AudioStatus,
     paused: bool,
@@ -58,6 +59,7 @@ impl AppState {
         let settings = *self.settings.lock().unwrap();
         let engine = self.engine.status();
         Status {
+            platform: std::env::consts::OS,
             input: self.input.lock().unwrap().status.clone(),
             audio: engine.audio,
             paused: settings.paused,
@@ -184,7 +186,16 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let mut tray = TrayIconBuilder::with_id("keysound")
         .tooltip("Keysound 键盘音效")
         .menu(&menu)
-        .show_menu_on_left_click(true)
+        // The menu bar convention is a menu on click; the Windows tray
+        // convention is the window on left click and the menu on right.
+        .show_menu_on_left_click(!cfg!(windows))
+        .on_tray_icon_event(|tray, event| {
+            if cfg!(windows)
+                && let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event
+            {
+                show_settings(tray.app_handle());
+            }
+        })
         .on_menu_event(|app, event| match event.id().as_ref() {
             "pause" => {
                 let state = app.state::<AppState>();

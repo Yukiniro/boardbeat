@@ -27,11 +27,16 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app", "dmg"],
+    "targets": ["app", "dmg", "nsis"],
     "category": "Utility",
     "shortDescription": "Mechanical keyboard sounds while you type",
     "macOS": {
       "minimumSystemVersion": "10.15"
+    },
+    "windows": {
+      "nsis": {
+        "languages": ["SimpChinese", "English"]
+      }
     },
     "resources": {
       "../sounds/mx-blue/": "sounds/mx-blue/"

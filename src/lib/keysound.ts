@@ -14,6 +14,7 @@ export type AudioStatus =
 export type SoundGroup = "default" | "space" | "enter" | "backspace" | "modifier";
 
 export type Status = {
+  platform: "macos" | "windows" | (string & {});
   input: InputStatus;
   audio: AudioStatus;
   paused: boolean;
