@@ -3,7 +3,7 @@
 
 use std::num::NonZero;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -12,13 +12,17 @@ use keysound_core::{
     VoiceSettings, render,
 };
 use rodio::buffer::SamplesBuffer;
-use rodio::cpal::BufferSize;
+use rodio::cpal::traits::{DeviceTrait, HostTrait};
+use rodio::cpal::{self, BufferSize, Device, DeviceId};
 use rodio::{DeviceSinkBuilder, MixerDeviceSink, Source};
 use serde::Serialize;
 
 /// Small enough that a press is heard with the keystroke; the device may refuse it.
 const LOW_LATENCY_FRAMES: u32 = 256;
 const REOPEN_AFTER: Duration = Duration::from_secs(3);
+/// Neither CoreAudio nor WASAPI streams follow a change of the system default
+/// output, so the engine checks for one itself.
+const DEVICE_CHECK_EVERY: Duration = Duration::from_secs(1);
 const PREVIEW_RELEASE_DELAY: Duration = Duration::from_millis(95);
 
 pub enum Command {
@@ -33,7 +37,7 @@ pub enum Command {
 pub enum AudioStatus {
     Starting,
     #[serde(rename_all = "camelCase")]
-    Ready { sample_rate: u32, buffer_frames: Option<u32> },
+    Ready { device: Option<String>, sample_rate: u32, buffer_frames: Option<u32> },
     Unavailable { message: String },
 }
 
@@ -83,6 +87,7 @@ pub fn spawn(pack: Arc<Soundpack>, volume: f32, paused: bool) -> EngineHandle {
 struct Output {
     sink: MixerDeviceSink,
     failed: Arc<AtomicBool>,
+    device: Option<DeviceId>,
 }
 
 struct Engine {
@@ -94,6 +99,7 @@ struct Engine {
     paused: bool,
     output: Option<Output>,
     last_open_attempt: Option<Instant>,
+    next_device_check: Instant,
     voices_played: u64,
     status: Arc<Mutex<EngineStatus>>,
 }
@@ -113,6 +119,7 @@ impl Engine {
             paused,
             output: None,
             last_open_attempt: None,
+            next_device_check: Instant::now() + DEVICE_CHECK_EVERY,
             voices_played: 0,
             status,
         }
@@ -121,25 +128,51 @@ impl Engine {
     fn run(mut self, rx: Receiver<Command>) {
         self.ensure_output();
         self.publish();
-        while let Ok(command) = rx.recv() {
-            match command {
-                Command::Input(event) => {
-                    if let Some(strike) = self.tracker.apply(event)
-                        && !self.paused
-                    {
-                        self.play(strike, Duration::ZERO);
-                    }
-                }
-                Command::SetVolume(volume) => self.volume = volume,
-                Command::SetPaused(paused) => self.paused = paused,
-                Command::Preview(group) => {
-                    let key = preview_key(group);
-                    self.play(Strike::Down(key), Duration::ZERO);
-                    self.play(Strike::Up(key), PREVIEW_RELEASE_DELAY);
-                }
+        loop {
+            match rx.recv_timeout(DEVICE_CHECK_EVERY) {
+                Ok(command) => self.handle(command),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
+            if Instant::now() >= self.next_device_check {
+                self.next_device_check = Instant::now() + DEVICE_CHECK_EVERY;
+                self.follow_default_device();
             }
             self.publish();
         }
+    }
+
+    fn handle(&mut self, command: Command) {
+        match command {
+            Command::Input(event) => {
+                if let Some(strike) = self.tracker.apply(event)
+                    && !self.paused
+                {
+                    self.play(strike, Duration::ZERO);
+                }
+            }
+            Command::SetVolume(volume) => self.volume = volume,
+            Command::SetPaused(paused) => self.paused = paused,
+            Command::Preview(group) => {
+                let key = preview_key(group);
+                self.play(Strike::Down(key), Duration::ZERO);
+                self.play(Strike::Up(key), PREVIEW_RELEASE_DELAY);
+            }
+        }
+    }
+
+    /// Moves to the new default output when the user switches it, and
+    /// reopens a failed or missing output without waiting for a keystroke.
+    fn follow_default_device(&mut self) {
+        let current = self.output.as_ref().and_then(|o| o.device.as_ref());
+        if let Some(current) = current
+            && let Some(default) = default_device().and_then(|d| d.id().ok())
+            && *current != default
+        {
+            self.output = None;
+            self.last_open_attempt = None;
+        }
+        self.ensure_output();
     }
 
     fn play(&mut self, strike: Strike, delay: Duration) {
@@ -172,13 +205,19 @@ impl Engine {
             return false;
         }
         self.last_open_attempt = Some(Instant::now());
+        let Some(device) = default_device() else {
+            self.set_audio(AudioStatus::Unavailable { message: "no output device".into() });
+            return false;
+        };
+        let id = device.id().ok();
+        let name = device.description().ok().map(|d| d.name().to_owned());
         let failed = Arc::new(AtomicBool::new(false));
-        match open_output(Arc::clone(&failed)) {
+        match open_output(device, Arc::clone(&failed)) {
             Ok((mut sink, buffer_frames)) => {
                 sink.log_on_drop(false);
                 let sample_rate = sink.config().sample_rate().get();
-                self.set_audio(AudioStatus::Ready { sample_rate, buffer_frames });
-                self.output = Some(Output { sink, failed });
+                self.set_audio(AudioStatus::Ready { device: name, sample_rate, buffer_frames });
+                self.output = Some(Output { sink, failed, device: id });
                 true
             }
             Err(message) => {
@@ -199,10 +238,14 @@ impl Engine {
     }
 }
 
-fn open_output(failed: Arc<AtomicBool>) -> Result<(MixerDeviceSink, Option<u32>), String> {
+fn default_device() -> Option<Device> {
+    cpal::default_host().default_output_device()
+}
+
+fn open_output(device: Device, failed: Arc<AtomicBool>) -> Result<(MixerDeviceSink, Option<u32>), String> {
     let on_error = move |_| failed.store(true, Ordering::Release);
     let builder = || {
-        DeviceSinkBuilder::from_default_device()
+        DeviceSinkBuilder::from_device(device.clone())
             .map(|b| b.with_error_callback(on_error.clone()))
             .map_err(|e| e.to_string())
     };

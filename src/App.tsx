@@ -173,8 +173,8 @@ export default function App() {
             : `关闭窗口后可从${trayName(status.platform)}图标重新打开。`}
         </p>
         {status.audio.state === "ready" && (
-          <p className="opacity-70">
-            输出 {(status.audio.sampleRate / 1000).toFixed(1)} kHz
+          <p className="truncate opacity-70" title={status.audio.device ?? undefined}>
+            输出{status.audio.device ? ` ${status.audio.device} ·` : ""} {(status.audio.sampleRate / 1000).toFixed(1)} kHz
             {status.audio.bufferFrames ? ` · ${status.audio.bufferFrames} 帧低延迟缓冲` : " · 系统默认缓冲"}
           </p>
         )}

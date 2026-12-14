@@ -8,7 +8,7 @@ export type InputStatus =
 
 export type AudioStatus =
   | { state: "starting" }
-  | { state: "ready"; sampleRate: number; bufferFrames: number | null }
+  | { state: "ready"; device: string | null; sampleRate: number; bufferFrames: number | null }
   | { state: "unavailable"; message: string };
 
 export type SoundGroup = "default" | "space" | "enter" | "backspace" | "modifier";
