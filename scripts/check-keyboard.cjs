@@ -17,6 +17,8 @@ async function check(browser, platform, width, height) {
         autostart: false,
         input: { state: "running" },
         audio: { state: "ready" },
+        locale: "zh-CN",
+        localePreference: "zh-CN",
       };
       window.previews = [];
       window.setInputState = (state) => {
@@ -35,6 +37,10 @@ async function check(browser, platform, width, height) {
           if (cmd === "set_pack") status.pack = packs.find((p) => p.id === args.id);
           if (cmd === "set_volume") status.volume = args.volume;
           if (cmd === "set_paused") status.paused = args.paused;
+          if (cmd === "set_locale") {
+            status.localePreference = args.preference;
+            status.locale = args.preference === "en" ? "en" : "zh-CN";
+          }
           return structuredClone(status);
         },
       };
@@ -89,6 +95,14 @@ async function check(browser, platform, width, height) {
   const kb = page.keyboard;
   const designs = page.getByRole("radiogroup", { name: "键盘外观" });
   assert.equal(await designs.getByRole("radio").count(), 2);
+  await page.getByRole("radiogroup", { name: "语言" }).getByText("English").click();
+  const englishDesigns = page.getByRole("radiogroup", { name: "Keyboard style" });
+  for (const name of ["Classic", "Slim"]) {
+    assert(await englishDesigns.getByRole("radio", { name }).isVisible());
+  }
+  assert.equal(await page.evaluate(() => document.documentElement.lang), "en");
+  await page.getByRole("radiogroup", { name: "Language" }).getByText("简体中文").click();
+  await designs.waitFor();
   await page.evaluate(() => localStorage.setItem("keyboard-design", "ocean"));
   await page.reload();
   await board.waitFor();
@@ -232,8 +246,8 @@ async function check(browser, platform, width, height) {
   const browser = await chromium.launch({ channel: "chrome" });
   try {
     for (const platform of ["macos", "windows"]) {
-      await check(browser, platform, 440, 600);
-      await check(browser, platform, 380, 600);
+      await check(browser, platform, 440, 660);
+      await check(browser, platform, 380, 660);
     }
   } finally {
     await browser.close();
