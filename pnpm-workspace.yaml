@@ -1,0 +1,7 @@
+minimumReleaseAge: 1440
+minimumReleaseAgeStrict: false
+minimumReleaseAgeExclude:
+  - oxfmt@0.83.0
+  - oxlint@1.98.0
+  - "@oxfmt/*@0.83.0"
+  - "@oxlint/*@1.98.0"
