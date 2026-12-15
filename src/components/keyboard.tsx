@@ -1,10 +1,11 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { boardbeat } from "@/lib/boardbeat";
+import { t, type Locale, type MessageId } from "@/lib/i18n";
 import "./keyboard.css";
 
 type Cap = [code: string, label: string, units?: number];
 
-const designs = { classic: "经典", slim: "轻薄" };
+const designs: Record<string, MessageId> = { classic: "designClassic", slim: "designSlim" };
 const designKey = "keyboard-design";
 
 function savedDesign() {
@@ -81,9 +82,14 @@ function layout(mac: boolean): Cap[][] {
   ];
 }
 
-type Props = { platform: string; live: boolean; onError: (error: string) => void };
+type Props = {
+  platform: string;
+  locale: Locale;
+  live: boolean;
+  onError: (error: string) => void;
+};
 
-export const Keyboard = memo(function Keyboard({ platform, live, onError }: Props) {
+export const Keyboard = memo(function Keyboard({ platform, locale, live, onError }: Props) {
   const board = useRef<HTMLDivElement>(null);
   const mac = platform === "macos";
   const [design, setDesign] = useState(savedDesign);
@@ -93,7 +99,7 @@ export const Keyboard = memo(function Keyboard({ platform, live, onError }: Prop
     try {
       localStorage.setItem(designKey, id);
     } catch {
-      onError("键盘外观已切换，但无法保存到本机。");
+      onError(t(locale, "designSaveFailed"));
     }
   }
 
@@ -183,8 +189,8 @@ export const Keyboard = memo(function Keyboard({ platform, live, onError }: Prop
   return (
     <>
       <div className="flex items-center justify-between gap-1">
-        <h2 className="text-sm font-medium">键盘试听</h2>
-        <div className="keyboard-designs" role="radiogroup" aria-label="键盘外观">
+        <h2 className="text-sm font-medium">{t(locale, "tryKeyboard")}</h2>
+        <div className="keyboard-designs" role="radiogroup" aria-label={t(locale, "keyboardStyle")}>
           {Object.entries(designs).map(([id, name]) => (
             <label key={id} data-design={id}>
               <input
@@ -196,7 +202,7 @@ export const Keyboard = memo(function Keyboard({ platform, live, onError }: Prop
                   if (!currentTarget.matches(":focus-visible")) currentTarget.blur();
                 }}
               />
-              {name}
+              {t(locale, name)}
             </label>
           ))}
         </div>
@@ -204,8 +210,8 @@ export const Keyboard = memo(function Keyboard({ platform, live, onError }: Prop
       <div
         ref={board}
         role="toolbar"
-        aria-label="键盘试听"
-        aria-description="敲击键盘或点击键帽试听"
+        aria-label={t(locale, "tryKeyboard")}
+        aria-description={t(locale, "tryKeyboardHint")}
         className="keyboard"
         data-design={design}
         onMouseDown={(event) => event.preventDefault()}

@@ -1,4 +1,5 @@
 mod engine;
+mod i18n;
 mod settings;
 
 use std::sync::{Arc, Mutex};
@@ -9,11 +10,12 @@ use boardbeat_input::{InputError, InputService, Permission};
 use serde::Serialize;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::path::BaseDirectory;
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, State, WindowEvent, Wry};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 use engine::{AudioStatus, Command, EngineHandle, PreviewEdge};
+use i18n::{Locale, LocalePreference, messages};
 use settings::{DEFAULT_PACK, Settings, SettingsFile, clamp_volume};
 
 const SOUNDS_RESOURCE: &str = "sounds";
@@ -36,15 +38,24 @@ struct Input {
     status: InputStatus,
 }
 
+struct Tray {
+    icon: TrayIcon<Wry>,
+    pause: MenuItem<Wry>,
+    pack_menu: Submenu<Wry>,
+    pack_items: Vec<CheckMenuItem<Wry>>,
+    open: MenuItem<Wry>,
+    quit: MenuItem<Wry>,
+}
+
 struct AppState {
     engine: EngineHandle,
     packs: Vec<Arc<Soundpack>>,
-    pack_items: Vec<CheckMenuItem<Wry>>,
     settings: Mutex<Settings>,
     settings_file: SettingsFile,
+    system_locale: Option<String>,
     input: Mutex<Input>,
     autostart: Mutex<bool>,
-    pause_item: MenuItem<Wry>,
+    tray: Tray,
 }
 
 #[derive(Serialize)]
@@ -58,6 +69,8 @@ struct Status {
     autostart: bool,
     pack: PackInfo,
     packs: Vec<PackInfo>,
+    locale: Locale,
+    locale_preference: LocalePreference,
     stats: TrackerStats,
     voices_played: u64,
 }
@@ -75,9 +88,33 @@ impl AppState {
             autostart: *self.autostart.lock().unwrap(),
             pack: self.pack(&settings.pack).info.clone(),
             packs: self.packs.iter().map(|p| p.info.clone()).collect(),
+            locale: i18n::resolve(settings.locale, self.system_locale.as_deref()),
+            locale_preference: settings.locale,
             stats: engine.stats,
             voices_played: engine.voices_played,
         }
+    }
+
+    fn locale(&self) -> Locale {
+        i18n::resolve(self.settings.lock().unwrap().locale, self.system_locale.as_deref())
+    }
+
+    fn relabel_tray(&self) {
+        let paused = self.settings.lock().unwrap().paused;
+        let locale = self.locale();
+        let text = messages(locale);
+        let tray = &self.tray;
+        let _ = tray.icon.set_tooltip(Some(&text.tray_tooltip));
+        let _ = tray.pause.set_text(pause_label(locale, paused));
+        let _ = tray.pack_menu.set_text(&text.tone);
+        for item in &tray.pack_items {
+            let menu_id = item.id();
+            let Some(id) = menu_id.as_ref().strip_prefix(PACK_MENU_PREFIX) else { continue };
+            let Some(pack) = self.packs.iter().find(|pack| pack.info.id == id) else { continue };
+            let _ = item.set_text(pack_label(locale, &pack.info));
+        }
+        let _ = tray.open.set_text(&text.open_app_settings);
+        let _ = tray.quit.set_text(&text.quit);
     }
 
     fn update_settings(&self, change: impl FnOnce(&mut Settings)) -> Settings {
@@ -97,7 +134,7 @@ impl AppState {
         let pack = Arc::clone(self.pack(id));
         self.update_settings(|s| s.pack = pack.info.id.clone());
         self.engine.send(Command::SetPack(Arc::clone(&pack)));
-        for item in &self.pack_items {
+        for item in &self.tray.pack_items {
             let _ = item.set_checked(item.id().as_ref() == pack_menu_id(&pack.info.id));
         }
     }
@@ -105,7 +142,7 @@ impl AppState {
     fn set_paused(&self, paused: bool) {
         self.update_settings(|s| s.paused = paused);
         self.engine.send(Command::SetPaused(paused));
-        let _ = self.pause_item.set_text(pause_label(paused));
+        let _ = self.tray.pause.set_text(pause_label(self.locale(), paused));
     }
 
     /// Starts observing the keyboard if it is not already running. Safe to
@@ -131,8 +168,16 @@ impl AppState {
     }
 }
 
-fn pause_label(paused: bool) -> &'static str {
-    if paused { "恢复音效" } else { "暂停音效" }
+fn pause_label(locale: Locale, paused: bool) -> &'static str {
+    let text = messages(locale);
+    if paused { &text.resume } else { &text.pause }
+}
+
+fn pack_label(locale: Locale, pack: &PackInfo) -> String {
+    match messages(locale).pack_line(pack) {
+        Some(line) => format!("{} — {line}", pack.name),
+        None => pack.name.clone(),
+    }
 }
 
 fn pack_menu_id(pack: &str) -> String {
@@ -197,6 +242,13 @@ fn set_pack(state: State<'_, AppState>, id: String) -> Status {
 }
 
 #[tauri::command]
+fn set_locale(state: State<'_, AppState>, preference: LocalePreference) -> Status {
+    state.update_settings(|s| s.locale = preference);
+    state.relabel_tray();
+    state.status()
+}
+
+#[tauri::command]
 fn preview(state: State<'_, AppState>, key: PhysicalKey, edge: PreviewEdge) {
     state.engine.send(Command::Preview(key, edge));
 }
@@ -210,36 +262,34 @@ fn request_input_permission(state: State<'_, AppState>) -> Status {
     state.status()
 }
 
+// `cfg!` rather than `#[cfg]` keeps every message read on every platform.
 #[tauri::command]
-fn reveal_running_app() -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let app = exe.ancestors().find(|path| path.extension().is_some_and(|ext| ext == "app"))
-            .ok_or("开发模式下，请检查启动 BoardBeat 的终端应用的输入监控权限。")?;
-        std::process::Command::new("/usr/bin/open")
-            .arg("-R")
-            .arg(app)
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string())
+fn reveal_running_app(state: State<'_, AppState>) -> Result<(), String> {
+    let text = messages(state.locale());
+    if !cfg!(target_os = "macos") {
+        return Err(text.macos_only.clone());
     }
-    #[cfg(not(target_os = "macos"))]
-    Err("仅在 macOS 上可用".into())
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let app = exe.ancestors().find(|path| path.extension().is_some_and(|ext| ext == "app"))
+        .ok_or_else(|| text.dev_permission_hint.clone())?;
+    std::process::Command::new("/usr/bin/open")
+        .arg("-R")
+        .arg(app)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn open_input_settings() -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("open")
-            .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string())
+fn open_input_settings(state: State<'_, AppState>) -> Result<(), String> {
+    if !cfg!(target_os = "macos") {
+        return Err(messages(state.locale()).macos_settings_only.clone());
     }
-    #[cfg(not(target_os = "macos"))]
-    Err("系统设置入口仅在 macOS 上可用".into())
+    std::process::Command::new("open")
+        .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -266,27 +316,20 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let engine = engine::spawn(Arc::clone(pack), settings.volume, settings.paused);
     let pack_items = packs
         .iter()
-        .map(|p| {
-            let label = match &p.info.description {
-                Some(d) => format!("{} — {d}", p.info.name),
-                None => p.info.name.clone(),
-            };
-            CheckMenuItem::with_id(app, pack_menu_id(&p.info.id), label, true, p.info.id == pack.info.id, None::<&str>)
-        })
+        .map(|p| CheckMenuItem::with_id(app, pack_menu_id(&p.info.id), "", true, p.info.id == pack.info.id, None::<&str>))
         .collect::<Result<Vec<_>, _>>()?;
     let pack_refs: Vec<&dyn tauri::menu::IsMenuItem<Wry>> =
         pack_items.iter().map(|i| i as &dyn tauri::menu::IsMenuItem<Wry>).collect();
-    let pack_menu = Submenu::with_items(app, "音色", true, &pack_refs)?;
+    let pack_menu = Submenu::with_items(app, "", true, &pack_refs)?;
 
-    let pause_item = MenuItem::with_id(app, "pause", pause_label(settings.paused), true, None::<&str>)?;
-    let open_item = MenuItem::with_id(app, "open", "打开设置…", true, None::<&str>)?;
-    let quit_item = MenuItem::with_id(app, "quit", "退出 BoardBeat", true, None::<&str>)?;
+    let pause_item = MenuItem::with_id(app, "pause", "", true, None::<&str>)?;
+    let open_item = MenuItem::with_id(app, "open", "", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "quit", "", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
         &[&pause_item, &pack_menu, &open_item, &PredefinedMenuItem::separator(app)?, &quit_item],
     )?;
     let mut tray = TrayIconBuilder::with_id("boardbeat")
-        .tooltip("BoardBeat 键盘音效")
         .menu(&menu)
         // The menu bar convention is a menu on click; the Windows tray
         // convention is the window on left click and the menu on right.
@@ -321,18 +364,19 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }
-    tray.build(app)?;
+    let tray = tray.build(app)?;
 
     app.manage(AppState {
         engine,
         packs: packs.clone(),
-        pack_items,
         settings: Mutex::new(settings),
         settings_file,
+        system_locale: i18n::system_locale(),
         input: Mutex::new(Input { service: None, status: InputStatus::NeedsPermission }),
         autostart: Mutex::new(app.autolaunch().is_enabled().unwrap_or(false)),
-        pause_item,
+        tray: Tray { icon: tray, pause: pause_item, pack_menu, pack_items, open: open_item, quit: quit_item },
     });
+    app.state::<AppState>().relabel_tray();
     app.state::<AppState>().start_input();
     if !std::env::args().any(|arg| arg == AUTOSTART_ARG) {
         show_settings(app.handle());
@@ -372,6 +416,7 @@ pub fn run() {
             set_paused,
             set_autostart,
             set_pack,
+            set_locale,
             preview,
             request_input_permission,
             reveal_running_app,
@@ -380,4 +425,45 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running BoardBeat");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pack(id: &str, name: &str, description: Option<&str>) -> PackInfo {
+        PackInfo {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            description: description.map(str::to_owned),
+            author: String::new(),
+            license: String::new(),
+            source: None,
+        }
+    }
+
+    #[test]
+    fn pause_labels_follow_the_locale() {
+        assert_eq!(pause_label(Locale::ZhCn, false), "暂停音效");
+        assert_eq!(pause_label(Locale::ZhCn, true), "恢复音效");
+        assert_eq!(pause_label(Locale::ZhTw, false), "暫停音效");
+        assert_eq!(pause_label(Locale::ZhTw, true), "恢復音效");
+        assert_eq!(pause_label(Locale::En, false), "Pause sound");
+        assert_eq!(pause_label(Locale::En, true), "Resume sound");
+    }
+
+    #[test]
+    fn bundled_pack_labels_follow_the_locale() {
+        let blue = pack("mx-blue", "MX Blue", Some("青轴 · 清脆的咔嗒声，段落感明显"));
+        assert_eq!(pack_label(Locale::ZhCn, &blue), "MX Blue — 青轴 · 清脆的咔嗒声，段落感明显");
+        assert_eq!(pack_label(Locale::ZhTw, &blue), "MX Blue — 青軸 · 清脆的咔嗒聲，段落感明顯");
+        assert_eq!(pack_label(Locale::En, &blue), "MX Blue — Clicky · Bright click, strong tactility");
+    }
+
+    #[test]
+    fn an_unknown_pack_keeps_its_own_description() {
+        let added = pack("my-board", "My Board", Some("自制 · 很响"));
+        assert_eq!(pack_label(Locale::En, &added), "My Board — 自制 · 很响");
+        assert_eq!(pack_label(Locale::En, &pack("bare", "Bare", None)), "Bare");
+    }
 }

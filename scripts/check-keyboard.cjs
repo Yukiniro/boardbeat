@@ -17,6 +17,8 @@ async function check(browser, platform, width, height) {
         autostart: false,
         input: { state: "running" },
         audio: { state: "ready" },
+        locale: "zh-CN",
+        localePreference: "zh-CN",
       };
       window.previews = [];
       window.setInputState = (state) => {
@@ -35,6 +37,10 @@ async function check(browser, platform, width, height) {
           if (cmd === "set_pack") status.pack = packs.find((p) => p.id === args.id);
           if (cmd === "set_volume") status.volume = args.volume;
           if (cmd === "set_paused") status.paused = args.paused;
+          if (cmd === "set_locale") {
+            status.localePreference = args.preference;
+            status.locale = args.preference === "system" ? "zh-CN" : args.preference;
+          }
           return structuredClone(status);
         },
       };
@@ -89,6 +95,28 @@ async function check(browser, platform, width, height) {
   const kb = page.keyboard;
   const designs = page.getByRole("radiogroup", { name: "键盘外观" });
   assert.equal(await designs.getByRole("radio").count(), 2);
+  await page
+    .getByRole("radiogroup", { name: "语言" })
+    .getByRole("radio", { name: "English" })
+    .click();
+  const englishDesigns = page.getByRole("radiogroup", { name: "Keyboard style" });
+  await englishDesigns.getByRole("radio", { name: "Classic" }).waitFor();
+  await englishDesigns.getByRole("radio", { name: "Slim" }).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.lang), "en");
+  await page
+    .getByRole("radiogroup", { name: "Language" })
+    .getByRole("radio", { name: "繁體中文" })
+    .click();
+  const traditionalDesigns = page.getByRole("radiogroup", { name: "鍵盤外觀" });
+  await traditionalDesigns.getByRole("radio", { name: "經典" }).waitFor();
+  await traditionalDesigns.getByRole("radio", { name: "輕薄" }).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.lang), "zh-TW");
+  await page
+    .getByRole("radiogroup", { name: "語言" })
+    .getByRole("radio", { name: "简体中文" })
+    .click();
+  await designs.waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.lang), "zh-CN");
   await page.evaluate(() => localStorage.setItem("keyboard-design", "ocean"));
   await page.reload();
   await board.waitFor();

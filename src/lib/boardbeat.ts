@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
+import type { Locale, LocalePreference } from "@/lib/i18n";
+
 export type InputStatus =
   | { state: "running" }
   | { state: "needsPermission" }
@@ -29,6 +31,8 @@ export type Status = {
   autostart: boolean;
   pack: PackInfo;
   packs: PackInfo[];
+  locale: Locale;
+  localePreference: LocalePreference;
   stats: {
     presses: number;
     releases: number;
@@ -47,6 +51,7 @@ export const boardbeat = {
   setPaused: (paused: boolean) => invoke<Status>("set_paused", { paused }),
   setAutostart: (enabled: boolean) => invoke<Status>("set_autostart", { enabled }),
   setPack: (id: string) => invoke<Status>("set_pack", { id }),
+  setLocale: (preference: LocalePreference) => invoke<Status>("set_locale", { preference }),
   preview: (key: string, edge: "down" | "up" | "tap") => invoke<void>("preview", { key, edge }),
   requestPermission: () => invoke<Status>("request_input_permission"),
   revealApp: () => invoke<void>("reveal_running_app"),
