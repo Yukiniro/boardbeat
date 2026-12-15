@@ -47,9 +47,11 @@ export function LanguageSetting({
     <ChoiceSection
       title={t(locale, "language")}
       value={preference}
+      columns={2}
       options={[
         { value: "system", label: t(locale, "localeSystem") },
         { value: "zh-CN", label: t(locale, "localeZh") },
+        { value: "zh-TW", label: t(locale, "localeTw") },
         { value: "en", label: t(locale, "localeEn") },
       ]}
       onChange={(value) => {
@@ -64,12 +66,14 @@ function ChoiceSection({
   hint,
   value,
   options,
+  columns = 3,
   onChange,
 }: {
   title: string;
   hint?: string;
   value: string;
   options: { value: string; label: string }[];
+  columns?: 2 | 3;
   onChange: (value: string) => void;
 }) {
   return (
@@ -81,7 +85,7 @@ function ChoiceSection({
       <RadioGroup
         value={value}
         onValueChange={onChange}
-        className="grid-cols-3 gap-2"
+        className={cn("gap-2", columns === 2 ? "grid-cols-2" : "grid-cols-3")}
         aria-label={title}
       >
         {options.map((option) => (

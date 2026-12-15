@@ -446,6 +446,8 @@ mod tests {
     fn pause_labels_follow_the_locale() {
         assert_eq!(pause_label(Locale::ZhCn, false), "暂停音效");
         assert_eq!(pause_label(Locale::ZhCn, true), "恢复音效");
+        assert_eq!(pause_label(Locale::ZhTw, false), "暫停音效");
+        assert_eq!(pause_label(Locale::ZhTw, true), "恢復音效");
         assert_eq!(pause_label(Locale::En, false), "Pause sound");
         assert_eq!(pause_label(Locale::En, true), "Resume sound");
     }
@@ -454,6 +456,7 @@ mod tests {
     fn bundled_pack_labels_follow_the_locale() {
         let blue = pack("mx-blue", "MX Blue", Some("青轴 · 清脆的咔嗒声，段落感明显"));
         assert_eq!(pack_label(Locale::ZhCn, &blue), "MX Blue — 青轴 · 清脆的咔嗒声，段落感明显");
+        assert_eq!(pack_label(Locale::ZhTw, &blue), "MX Blue — 青軸 · 清脆的咔嗒聲，段落感明顯");
         assert_eq!(pack_label(Locale::En, &blue), "MX Blue — Clicky · Bright click, strong tactility");
     }
 

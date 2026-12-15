@@ -39,7 +39,7 @@ async function check(browser, platform, width, height) {
           if (cmd === "set_paused") status.paused = args.paused;
           if (cmd === "set_locale") {
             status.localePreference = args.preference;
-            status.locale = args.preference === "en" ? "en" : "zh-CN";
+            status.locale = args.preference === "system" ? "zh-CN" : args.preference;
           }
           return structuredClone(status);
         },
@@ -105,6 +105,14 @@ async function check(browser, platform, width, height) {
   assert.equal(await page.evaluate(() => document.documentElement.lang), "en");
   await page
     .getByRole("radiogroup", { name: "Language" })
+    .getByRole("radio", { name: "繁體中文" })
+    .click();
+  const traditionalDesigns = page.getByRole("radiogroup", { name: "鍵盤外觀" });
+  await traditionalDesigns.getByRole("radio", { name: "經典" }).waitFor();
+  await traditionalDesigns.getByRole("radio", { name: "輕薄" }).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.lang), "zh-TW");
+  await page
+    .getByRole("radiogroup", { name: "語言" })
     .getByRole("radio", { name: "简体中文" })
     .click();
   await designs.waitFor();

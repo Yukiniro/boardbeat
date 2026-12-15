@@ -156,7 +156,7 @@ export default function App() {
               key={pack.id}
               title={[pack.name, packLine(locale, pack)].filter(Boolean).join(" — ")}
               className={cn(
-                "flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 transition-colors hover:bg-muted/50",
+                "flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-1.5 transition-colors hover:bg-muted/50",
                 pack.id === status.pack.id && "border-primary bg-muted/60",
               )}
             >
@@ -202,7 +202,7 @@ export default function App() {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <main className="mx-auto flex min-h-svh max-w-md flex-col justify-between gap-2 px-5 py-3.5 select-none">
+    <main className="mx-auto flex min-h-svh max-w-md flex-col justify-between gap-1.5 px-5 py-2 select-none">
       {children}
     </main>
   );

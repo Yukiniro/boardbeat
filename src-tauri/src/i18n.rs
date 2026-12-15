@@ -9,15 +9,17 @@ const CATALOG: &str = include_str!("../../src/messages.json");
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Locale {
     ZhCn,
+    ZhTw,
     En,
 }
 
 impl Locale {
-    pub const ALL: [Locale; 2] = [Locale::ZhCn, Locale::En];
+    pub const ALL: [Locale; 3] = [Locale::ZhCn, Locale::ZhTw, Locale::En];
 
     pub fn tag(self) -> &'static str {
         match self {
             Locale::ZhCn => "zh-CN",
+            Locale::ZhTw => "zh-TW",
             Locale::En => "en",
         }
     }
@@ -61,12 +63,33 @@ impl From<LocalePreference> for &'static str {
 pub fn resolve(preference: LocalePreference, system_locale: Option<&str>) -> Locale {
     match preference {
         LocalePreference::Fixed(locale) => locale,
-        LocalePreference::System => {
-            let tag = system_locale.unwrap_or("");
-            let language = tag.split(['-', '_', '.', '@']).next().unwrap_or_default();
-            if language.eq_ignore_ascii_case("zh") { Locale::ZhCn } else { Locale::En }
+        LocalePreference::System => locale_for_tag(system_locale.unwrap_or("")),
+    }
+}
+
+fn locale_for_tag(tag: &str) -> Locale {
+    let mut parts = tag.split(['-', '_']);
+    let language = parts.next().unwrap_or("");
+    if !language.eq_ignore_ascii_case("zh") {
+        return Locale::En;
+    }
+    let mut script_hans = false;
+    let mut script_hant = false;
+    let mut region_hant = false;
+    for part in parts {
+        let token = part.split(['.', '@']).next().unwrap_or("");
+        if token.eq_ignore_ascii_case("hans") {
+            script_hans = true;
+        } else if token.eq_ignore_ascii_case("hant") {
+            script_hant = true;
+        } else if token.eq_ignore_ascii_case("tw")
+            || token.eq_ignore_ascii_case("hk")
+            || token.eq_ignore_ascii_case("mo")
+        {
+            region_hant = true;
         }
     }
+    if script_hant || (region_hant && !script_hans) { Locale::ZhTw } else { Locale::ZhCn }
 }
 
 pub fn system_locale() -> Option<String> {
@@ -143,8 +166,15 @@ mod tests {
 
     #[test]
     fn chinese_system_tags_resolve_to_simplified_chinese() {
-        for tag in ["zh", "zh_CN", "zh-Hans", "zh_CN.UTF-8", "zh-TW"] {
+        for tag in ["zh", "zh_CN", "zh-Hans", "zh_CN.UTF-8", "zh-SG", "zh-Hans-TW"] {
             assert_eq!(resolve(LocalePreference::System, Some(tag)), Locale::ZhCn, "{tag}");
+        }
+    }
+
+    #[test]
+    fn traditional_chinese_system_tags_resolve_to_traditional_chinese() {
+        for tag in ["zh-TW", "zh_HK", "zh-MO", "zh-Hant", "zh-Hant-HK", "zh_TW.UTF-8"] {
+            assert_eq!(resolve(LocalePreference::System, Some(tag)), Locale::ZhTw, "{tag}");
         }
     }
 
@@ -159,6 +189,7 @@ mod tests {
     fn a_fixed_preference_ignores_the_system() {
         assert_eq!(resolve(LocalePreference::Fixed(Locale::En), Some("zh_CN")), Locale::En);
         assert_eq!(resolve(LocalePreference::Fixed(Locale::ZhCn), Some("en-US")), Locale::ZhCn);
+        assert_eq!(resolve(LocalePreference::Fixed(Locale::ZhTw), Some("zh-CN")), Locale::ZhTw);
     }
 
     #[test]
@@ -166,6 +197,7 @@ mod tests {
         for (tag, preference) in [
             ("system", LocalePreference::System),
             ("zh-CN", LocalePreference::Fixed(Locale::ZhCn)),
+            ("zh-TW", LocalePreference::Fixed(Locale::ZhTw)),
             ("en", LocalePreference::Fixed(Locale::En)),
         ] {
             assert_eq!(serde_json::to_value(preference).unwrap(), tag);
@@ -182,9 +214,10 @@ mod tests {
         let tags: BTreeSet<&str> = catalog.keys().map(String::as_str).collect();
         assert_eq!(tags, Locale::ALL.map(Locale::tag).into());
         let zh: BTreeSet<_> = catalog["zh-CN"].keys().collect();
-        let en: BTreeSet<_> = catalog["en"].keys().collect();
-        assert_eq!(zh.difference(&en).collect::<Vec<_>>(), Vec::<&&String>::new(), "only in zh-CN");
-        assert_eq!(en.difference(&zh).collect::<Vec<_>>(), Vec::<&&String>::new(), "only in en");
+        for tag in Locale::ALL.map(Locale::tag) {
+            let keys: BTreeSet<_> = catalog[tag].keys().collect();
+            assert_eq!(keys, zh, "{tag}");
+        }
     }
 
     #[test]
