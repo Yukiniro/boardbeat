@@ -11,7 +11,7 @@ fn bundled() -> Vec<Soundpack> {
         .map(|dir| Soundpack::load_dir(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())))
         .collect();
     packs.sort_by(|a, b| a.info.id.cmp(&b.info.id));
-    assert!(packs.len() >= 4, "expected the four bundled packs");
+    assert!(packs.len() >= 8, "expected the eight bundled packs");
     packs
 }
 

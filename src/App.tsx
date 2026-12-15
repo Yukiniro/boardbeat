@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { KeyboardIcon, LoaderCircleIcon, ShieldAlertIcon, VolumeXIcon } from "lucide-react";
 
 import { Keyboard } from "@/components/keyboard";
+import { ThemeSetting } from "@/components/theme-setting";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { boardbeat, type Status } from "@/lib/boardbeat";
+import { boardbeat, type PackInfo, type Status } from "@/lib/boardbeat";
 import { cn } from "@/lib/utils";
 
 const POLL_MS = 1000;
@@ -60,6 +61,7 @@ export default function App() {
             </>
           )}
         </div>
+        <ThemeSetting />
       </Shell>
     );
   }
@@ -145,15 +147,18 @@ export default function App() {
           {status.packs.map((pack) => (
             <label
               key={pack.id}
+              title={[pack.name, kind(pack)].filter(Boolean).join(" · ")}
               className={cn(
-                "flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 transition-colors hover:bg-muted/50",
+                "flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 transition-colors hover:bg-muted/50",
                 pack.id === status.pack.id && "border-primary bg-muted/60",
               )}
             >
               <RadioGroupItem value={pack.id} />
-              <span className="text-sm font-medium">{pack.name}</span>
-              <span className="ml-auto text-xs text-muted-foreground">
-                {pack.description?.split(" · ", 1)[0]}
+              <span className="min-w-0 truncate text-sm font-medium">{pack.name}</span>
+              {/* A type that does not fit beside the name wraps onto a clipped second line. */}
+              <span className="flex h-4 min-w-0 flex-1 basis-0 flex-wrap justify-end overflow-hidden text-xs text-muted-foreground">
+                <span className="h-4 w-0" />
+                <span className="whitespace-nowrap">{kind(pack)}</span>
               </span>
             </label>
           ))}
@@ -170,6 +175,10 @@ export default function App() {
           </p>
         )}
       </section>
+
+      <Separator />
+
+      <ThemeSetting />
     </Shell>
   );
 }
@@ -257,4 +266,9 @@ function InputNotice({
         </Alert>
       );
   }
+}
+/** Pack descriptions read "青轴 · 清脆的咔嗒声": the switch type, then how it sounds. */
+function kind(pack: PackInfo): string | null {
+  const [type, ...rest] = (pack.description ?? "").split(" · ");
+  return rest.length ? type : null;
 }

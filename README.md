@@ -1,6 +1,6 @@
 # BoardBeat
 
-BoardBeat 是一个常驻 macOS 菜单栏和 Windows 系统托盘的机械键盘音效应用。你在任何应用里打字，它都会按每个物理键播放机械键盘录音（内置青轴、茶轴、红轴、黑轴四种音色）：按下时出一声，松开时出一声回弹，长按时系统的自动重复不会追加声音。
+BoardBeat 是一个常驻 macOS 菜单栏和 Windows 系统托盘的机械键盘音效应用。你在任何应用里打字，它都会按每个物理键播放机械键盘录音（内置八种音色，涵盖 Cherry MX 四种轴体、静电容、屈伸弹簧、Alps 和打字机）：按下时出一声，松开时出一声回弹，长按时系统的自动重复不会追加声音。
 
 它只旁听键盘事件，不拦截也不修改，原应用照常收到你的输入。它只读取"哪个物理键按下或松开"，不记录、不保存、不上传你输入的内容。
 
@@ -10,12 +10,13 @@ BoardBeat 是一个常驻 macOS 菜单栏和 Windows 系统托盘的机械键盘
 - 空格、回车（含小键盘 Enter）、退格、修饰键各用自己的样本组，其余键共用普通键样本组。
 - 每次敲击随机选一条录音，并对响度和音高做轻微变化，同一条录音不会连续出现两次。每个键还有固定的微小音高差，听起来像同一把键盘上的不同键。
 - 按键在键盘上的左右位置决定立体声声像，左手区偏左，右手区偏右。
-- 四种内置音色：MX Blue（青轴）、MX Brown（茶轴）、MX Red（红轴）、MX Black（黑轴），响度已对齐到同一水平，可以在设置窗口或托盘的"音色"子菜单里随时切换，切换立即生效。
+- 八种内置音色：MX Blue（青轴）、MX Brown（茶轴）、MX Red（红轴）、MX Black（黑轴）、HHKB Topre（静电容）、Buckling Spring（屈伸弹簧）、Alps Orange（Alps 橙轴）和 Typewriter（打字机），响度已对齐到同一水平，可以在设置窗口或托盘的"音色"子菜单里随时切换，切换立即生效。
 - 菜单栏或托盘可以暂停、恢复、切换音色、打开设置和退出。在 Windows 上，左键单击托盘图标打开设置，右键弹出菜单。设置窗口可以开关音效、调整音量、切换音色和设置开机自启动。关闭窗口后应用继续在后台运行。
 - 在「键盘试听」里可以选择「经典」和「轻薄」两种外观。选择会保存在本机，不改变音色和音量。敲击键盘时，对应的键帽会下沉并高亮，松手时回弹。点击屏幕上的键帽也能试听当前音色，按住多久就隔多久播放回弹声。关闭音效后仍可点击试听。窗口失焦时会清除高亮。
 - 运行中切换系统默认输出设备（例如连上蓝牙耳机或拔掉耳机）时，1 秒内自动改用新设备。
 - 可以设置开机自动启动：登录后静默运行在菜单栏或托盘，不弹出窗口（macOS 用 LaunchAgent，Windows 用注册表启动项）。
 - 音量、暂停状态和所选音色会保存，下次启动时恢复。
+- 设置窗口可以在跟随系统、浅色和深色之间切换外观。选择会保存在本机，下次打开窗口时恢复。默认跟随系统。
 
 ## 运行要求
 
@@ -155,7 +156,7 @@ scripts         音色包导入和切片脚本
 
 ## 音源
 
-四个内置音色都来自以 CC0 1.0 发布的 Freesound 录音：
+八个内置音色都来自以 CC0 1.0 发布的 Freesound 录音：
 
 | 音色 | 录音 | 作者 |
 | --- | --- | --- |
@@ -163,10 +164,14 @@ scripts         音色包导入和切片脚本
 | MX Brown（茶轴） | [Mechanical Keyboard Cherry MX Brown](https://freesound.org/s/400167/) | majod |
 | MX Red（红轴） | [Keyboard clicking typing Cherry Red Mechanical](https://freesound.org/s/499773/) | handygaber |
 | MX Black（黑轴） | [leopold fc980m pd cherry mx black.flac](https://freesound.org/s/628325/) | ujonathan |
+| HHKB Topre（静电容） | [Keyboard Typing 7 (HHKB, Topre)](https://freesound.org/s/546164/) | grcekh |
+| Buckling Spring（屈伸弹簧） | [buckling spring keyboard typing](https://freesound.org/s/551404/) | nakkivene66 |
+| Alps Orange（Alps 橙轴） | [Typing on Apple Standard Keyboard (ALPS SKCM Orange)](https://freesound.org/s/680714/) | robni7 |
+| Typewriter（打字机） | [Typewriter Typing 04](https://freesound.org/s/801121/) | nvmbky |
 
 MX Blue 用的是 [Keyslam 示例包](https://github.com/gumruyanzh/keyslam-packs/tree/main/examples/mx-blue)里已经切好的样本，`scripts/import-keyslam-pack.py` 可以把其他 Keyslam 格式的音色包转换成本项目的格式。
 
-另外三个是用 `scripts/slice-recording.py` 从整段打字录音里切出来的：找出每次按下的起音和随后较轻的回弹，去掉混进第二次敲击的片段，按低频能量挑出空格和回车、退格用的大键样本，再把响度对齐。需要 ffmpeg 和 numpy：
+其余七个是用 `scripts/slice-recording.py` 从整段打字录音里切出来的：找出每次按下的起音和随后较轻的回弹，去掉混进第二次敲击的片段，按低频能量挑出空格和回车、退格用的大键样本，再把响度对齐。需要 ffmpeg 和 numpy：
 
 ```bash
 python3 scripts/slice-recording.py recording.ogg sounds/mx-brown \
@@ -176,4 +181,4 @@ python3 scripts/slice-recording.py recording.ogg sounds/mx-brown \
 
 `--gain-db` 用来微调整体响度。调整方法：用 `render` 示例给每个音色渲染同一段打字，用 `ffmpeg -i out/typing.wav -af ebur128 -f null -` 测出积分响度，补到和 MX Blue 一样的 -32 LUFS。
 
-音色包格式见 `sounds/*/pack.json`：设置窗口显示 `name` 和 `description` 中的轴体名称（取「 · 」前的部分）；每个分组（`default`、`space`、`enter`、`backspace`、`modifier`）列出按下（`down`）和回弹（`up`）录音，缺失的分组回退到 `default`。在 `sounds/` 下新建一个目录放入 `pack.json` 和 WAV 文件，下次启动就会出现在音色列表里，`cargo test` 也会自动校验它。
+音色包格式见 `sounds/*/pack.json`：`name` 和 `description`（"轴体 · 听感"）显示在托盘的音色子菜单里，设置窗口只显示名称和轴体；每个分组（`default`、`space`、`enter`、`backspace`、`modifier`）列出按下（`down`）和回弹（`up`）录音，缺失的分组回退到 `default`。在 `sounds/` 下新建一个目录放入 `pack.json` 和 WAV 文件，下次启动就会出现在音色列表里，`cargo test` 也会自动校验它。
