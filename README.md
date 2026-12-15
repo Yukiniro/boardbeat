@@ -20,7 +20,7 @@ BoardBeat 是一个常驻 macOS 菜单栏和 Windows 系统托盘的机械键盘
 
 ## 运行要求
 
-两个平台都需要 Rust stable（[rustup](https://rustup.rs)）和 Node.js 20 或更高版本。
+两个平台都需要 Rust stable（[rustup](https://rustup.rs)）、Node.js 20 或更高版本，以及 [pnpm](https://pnpm.io/installation)。pnpm 的版本在 `package.json` 的 `packageManager` 字段。
 
 - **macOS**：10.15 或更高版本，以及 Xcode Command Line Tools（`xcode-select --install`）。
 - **Windows**：Windows 10 或 11，Visual Studio Build Tools 里的"使用 C++ 的桌面开发"，Rust 使用默认的 MSVC 工具链。Windows 10 和 11 通常已经自带 WebView2；如果没有，打包出的安装程序会自动下载。
@@ -28,8 +28,8 @@ BoardBeat 是一个常驻 macOS 菜单栏和 Windows 系统托盘的机械键盘
 ## 本地运行
 
 ```bash
-npm install
-npm run tauri dev
+pnpm install
+pnpm run tauri dev
 ```
 
 ### macOS 的输入监控权限
@@ -41,11 +41,11 @@ npm run tauri dev
 本机有 Apple Development 证书时，建议使用同一签名和路径反复测试，避免每次构建都生成新的临时签名。运行以下命令后，从 Finder 打开生成的应用：
 
 ```bash
-npm run build:mac:local
+pnpm run build:mac:local
 open target/debug/bundle/macos/BoardBeat.app
 ```
 
-直接从终端启动可执行文件（包括 `npm run tauri dev`）可能使用终端应用的权限。验证打包版本的授权时，请使用上面的 `open` 命令或从 Finder 打开。
+直接从终端启动可执行文件（包括 `pnpm run tauri dev`）可能使用终端应用的权限。验证打包版本的授权时，请使用上面的 `open` 命令或从 Finder 打开。
 
 ### Windows
 
@@ -54,7 +54,7 @@ Windows 不需要任何权限，启动后立即开始监听。
 ## 打包
 
 ```bash
-npm run tauri build
+pnpm run tauri build
 ```
 
 - **macOS**：产物在 `target/release/bundle/macos/BoardBeat.app` 和 `target/release/bundle/dmg/`。默认使用临时签名，未公证，第一次打开时请在 Finder 中右键点击应用，再选"打开"。
@@ -66,7 +66,7 @@ npm run tauri build
 
 仓库里有两个 GitHub Actions 工作流：
 
-- `ci`：每次推送和 PR 都在 Ubuntu、macOS、Windows 上跑前端构建、`cargo test --workspace` 和 `cargo clippy -D warnings`，并在 Ubuntu 上跑前端的 `npm run lint` 和 `npm run format:check`。
+- `ci`：每次推送和 PR 都在 Ubuntu、macOS、Windows 上跑前端构建、`cargo test --workspace` 和 `cargo clippy -D warnings`，并在 Ubuntu 上跑前端的 `pnpm run lint` 和 `pnpm run format:check`。
 - `build`：推送到 `main` 时构建 macOS（Apple 芯片和 Intel）的 `.dmg` 和 Windows 的 NSIS 安装程序，在该次运行页面的 Artifacts 里下载。也可以在 Actions 页面手动运行。
 
 发布新版本时，先把 `src-tauri/tauri.conf.json` 和 `package.json` 里的版本号改好，再推一个 `v` 开头的标签：
@@ -91,9 +91,9 @@ cargo run -p boardbeat-input --example listen                # 在真机上逐�
 前端用 [oxlint](https://oxc.rs/docs/guide/usage/linter) 做代码检查，用 [oxfmt](https://oxc.rs/docs/guide/usage/formatter) 做格式化，配置在 `.oxlintrc.json` 和 `.oxfmtrc.json`。shadcn 生成的 `src/components/ui/` 不参与检查和格式化。
 
 ```bash
-npm run lint            # 有警告也算失败
-npm run format          # 就地格式化
-npm run format:check    # 只检查，CI 用这个
+pnpm run lint            # 有警告也算失败
+pnpm run format          # 就地格式化
+pnpm run format:check    # 只检查，CI 用这个
 ```
 
 在其他系统上对某个平台的代码做类型检查：
@@ -108,11 +108,10 @@ cargo clippy --workspace --target x86_64-pc-windows-msvc    # 非 Windows 机器
 
 ### 键盘试听回归
 
-先运行 `npm run dev`。在安装了 Chrome 的电脑上，另开终端运行以下命令。脚本在浏览器中模拟 Tauri 接口，检查两种平台布局和两种窗口尺寸下的组合键、连击、失焦、鼠标试听与减少动态效果。实际音频和系统级输入仍需在原生应用里验证。
+先运行 `pnpm run dev`。在安装了 Chrome 的电脑上，另开终端运行以下命令。脚本在浏览器中模拟 Tauri 接口，检查两种平台布局和两种窗口尺寸下的组合键、连击、失焦、鼠标试听与减少动态效果。实际音频和系统级输入仍需在原生应用里验证。下面的命令只为这次检查下载 Playwright，不改 `package.json` 和锁文件。
 
 ```bash
-npm install --no-save --package-lock=false playwright
-node scripts/check-keyboard.cjs
+pnpm dlx --package playwright node scripts/check-keyboard.cjs
 ```
 
 ## 实机验收清单
