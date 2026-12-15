@@ -51,6 +51,12 @@ jobs:
           pnpm run lint
           pnpm run format:check
 
+      - name: release tooling (ubuntu only)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          pnpm run version:check
+          pnpm run test:release
+
       - name: test
         run: cargo test --workspace
 
