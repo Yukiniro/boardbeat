@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { KeyboardIcon, LoaderCircleIcon, ShieldAlertIcon, Volume1Icon, Volume2Icon, VolumeXIcon } from "lucide-react";
 
 import { Keycap } from "@/components/keycap";
+import { ThemeSetting } from "@/components/theme-setting";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -74,6 +75,7 @@ export default function App() {
             </>
           )}
         </div>
+        <ThemeSetting />
       </Shell>
     );
   }
@@ -207,6 +209,10 @@ export default function App() {
         {status.paused && <p className="text-xs text-muted-foreground">音效已关闭，但试听仍会发声。</p>}
       </section>
 
+
+      <Separator />
+
+      <ThemeSetting />
 
       <footer className="mt-auto space-y-1.5 pt-2 text-xs text-muted-foreground">
         <p className="tabular-nums">
