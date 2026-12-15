@@ -68,21 +68,27 @@ pnpm run build:app
 
 - `ci`：每次推送和每个 PR 都在 Ubuntu、macOS、Windows 上跑前端构建、`cargo test --workspace` 和 `cargo clippy -D warnings`。Ubuntu 上另外跑 `pnpm run lint`、`pnpm run format:check`、`pnpm run version:check` 和 `pnpm run test:release`。
 - `build`：推送到 `main` 时构建 macOS（Apple 芯片和 Intel）的 `.dmg` 和 Windows 的 NSIS 安装程序，在该次运行的 Artifacts 里下载。也可以在 Actions 页面手动运行。推送 `v` 开头的标签时，`build` 创建一个草稿 Release 并附上这三个安装包。
-- `release`：推送到 `main` 时，如果 `.changeset/` 里有待发布的说明，就打开或更新标题为 `chore(release): version packages` 的 PR。
+- `release`：只在 Actions 页面手动运行。它在 `main` 上执行 `pnpm release`。推送到 `main` 不会发布。
 
-用户能感知的改动先记一笔 changeset。
+用户能感知的改动先记一笔 changeset，和代码一起合并到 `main`。几笔说明可以留在 `.changeset/` 里，版本号不变，也不会打标签。
 
 ```bash
 pnpm changeset
 ```
 
-选择 `patch`、`minor` 或 `major`，写一句说明，把生成的 `.changeset/*.md` 和代码一起提交。重构、CI 和测试不写 changeset，版本号保持不变。
+选择 `patch`、`minor` 或 `major`，写一句说明。重构、CI 和测试不写 changeset。
 
-合并版本 PR 之后，`release` 读取 `CHANGELOG.md` 里的当前版本，打 `vX.Y.Z` 标签并推送。`build` 用该版本的 changelog 条目和原来的安装说明填写草稿 Release。在 GitHub 上检查安装包，再手动发布草稿。
+要发布时，在干净的、已与 `origin/main` 对齐的 `main` 上运行：
 
-`changeset version` 只改 `package.json` 的 `version` 和 `CHANGELOG.md`。`pnpm version-packages` 接着把同一个号写入 `Cargo.toml` 的 `[workspace.package].version`、继承该版本的 workspace 成员在 `Cargo.lock` 里的记录，以及 `src-tauri/tauri.conf.json`。不要手改这几处。`pnpm run version:check` 在它们不一致时失败。
+```bash
+pnpm release
+```
 
-`package.json` 是 `"private": true`。这个流程不把包发到 npm。版本 PR 正文里提到 npm 的句子来自 `changesets/action`，合并后实际执行的是 `pnpm release`。
+这条命令消费当时全部待发布说明，按其中最高的一级升一个版本，写入 `CHANGELOG.md`，把同一个号同步到 `Cargo.toml`、`Cargo.lock` 和 `src-tauri/tauri.conf.json`，提交并推送 `chore(release): vX.Y.Z`，再推送标签 `vX.Y.Z`。`build` 用该版本的 changelog 条目和安装说明填写草稿 Release。在 GitHub 上检查安装包，再手动发布草稿。
+
+没有待发布说明时，`pnpm release` 不会升版本，也不会给当前的 `0.1.0` 打标签。不要手改那几处版本号。`pnpm run version:check` 在它们不一致时失败。
+
+`package.json` 是 `"private": true`。这个流程不把包发到 npm。
 
 CI 的 macOS 包使用临时签名，更新后可能需要[重新授权输入监控](#macos-的输入监控权限)。
 

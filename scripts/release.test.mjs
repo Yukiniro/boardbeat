@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -93,13 +93,39 @@ function commitAll(dir, message) {
 }
 
 function initRepo(dir) {
-  git(dir, ["init", "-q"]);
+  git(dir, ["init", "-q", "-b", "main"]);
   git(dir, ["config", "user.email", "dev@example.com"]);
   git(dir, ["config", "user.name", "dev"]);
   const remote = mkdtempSync(path.join(tmpdir(), "boardbeat-remote-"));
   git(remote, ["init", "--bare", "-q"]);
   git(dir, ["remote", "add", "origin", remote]);
   return remote;
+}
+
+function pushMain(dir) {
+  git(dir, ["push", "origin", "main"]);
+}
+
+function writeChangesetConfig(dir) {
+  mkdirSync(path.join(dir, ".changeset"), { recursive: true });
+  writeFileSync(
+    path.join(dir, ".changeset/config.json"),
+    `${JSON.stringify({
+      changelog: "@changesets/cli/changelog",
+      commit: false,
+      access: "restricted",
+      baseBranch: "main",
+      privatePackages: { version: true, tag: true },
+    })}\n`,
+  );
+  writeFileSync(path.join(dir, ".changeset/README.md"), "# Changesets\n");
+}
+
+function writeChangeset(dir, name, bump, summary) {
+  writeFileSync(
+    path.join(dir, ".changeset", `${name}.md`),
+    `---\n"boardbeat": ${bump}\n---\n\n${summary}\n`,
+  );
 }
 
 test("sync writes the package.json version and leaves independent versions", () => {
@@ -186,51 +212,89 @@ test("release notes keep one version and the install note", () => {
   assert.match(missing.stdout, /下载对应系统的安装包/);
 });
 
-test("release tags the changelog version once and leaves later commits untagged", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "boardbeat-tag-"));
+test("release keeps accumulated changesets until the command runs", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "boardbeat-accumulate-"));
   const remote = initRepo(dir);
-  writeFileSync(
-    path.join(dir, "package.json"),
-    `${JSON.stringify({ name: "boardbeat", version: "0.1.0", private: true }, null, 2)}\n`,
-  );
-  mkdirSync(path.join(dir, ".changeset"));
-  writeFileSync(
-    path.join(dir, ".changeset/config.json"),
-    `${JSON.stringify({
-      changelog: "@changesets/cli/changelog",
-      commit: false,
-      access: "restricted",
-      baseBranch: "main",
-      privatePackages: { version: true, tag: true },
-    })}\n`,
-  );
-  writeFileSync(path.join(dir, ".changeset/README.md"), "# Changesets\n");
+  writeFixture(dir, "0.1.0");
+  writeChangesetConfig(dir);
   commitAll(dir, "init");
-
+  pushMain(dir);
   const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` };
-  const skipped = run("node", [path.join(repo, "scripts/release-tag.mjs")], { cwd: dir, env });
+  const release = () =>
+    run("node", [path.join(repo, "scripts/release-tag.mjs")], { cwd: dir, env });
+
+  const skipped = release();
   assert.equal(skipped.status, 0, skipped.stderr);
-  assert.match(skipped.stdout, /no changelog entry/);
+  assert.match(skipped.stdout, /Not releasing/);
   assert.equal(git(remote, ["tag", "-l"]), "");
 
-  writeFileSync(
-    path.join(dir, "CHANGELOG.md"),
-    "# boardbeat\n\n## 0.1.0\n\n### Patch Changes\n\n- First release.\n",
-  );
-  commitAll(dir, "changelog");
-  const released = run("node", [path.join(repo, "scripts/release-tag.mjs")], { cwd: dir, env });
-  assert.equal(released.status, 0, released.stderr);
-  const tagged = git(dir, ["rev-parse", "HEAD"]);
-  assert.equal(git(dir, ["rev-parse", "v0.1.0^{commit}"]), tagged);
-  assert.equal(git(remote, ["rev-parse", "v0.1.0^{commit}"]), tagged);
+  writeChangeset(dir, "theme", "minor", "Add a dark theme.");
+  commitAll(dir, "theme");
+  pushMain(dir);
+  assert.equal(git(remote, ["tag", "-l"]), "");
 
-  writeFileSync(path.join(dir, "note.txt"), "later\n");
-  commitAll(dir, "later");
-  git(dir, ["tag", "-d", "v0.1.0"]);
-  const again = run("node", [path.join(repo, "scripts/release-tag.mjs")], { cwd: dir, env });
+  writeChangeset(dir, "tray", "patch", "Fix the tray icon.");
+  commitAll(dir, "tray");
+  pushMain(dir);
+  assert.equal(JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")).version, "0.1.0");
+  assert.equal(git(remote, ["tag", "-l"]), "");
+
+  const released = release();
+  assert.equal(released.status, 0, `${released.stderr}\n${released.stdout}`);
+  assert.equal(JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")).version, "0.2.0");
+  const changelog = readFileSync(path.join(dir, "CHANGELOG.md"), "utf8");
+  assert.match(changelog, /Add a dark theme/);
+  assert.match(changelog, /Fix the tray icon/);
+  assert.equal(existsSync(path.join(dir, ".changeset/theme.md")), false);
+  assert.equal(existsSync(path.join(dir, ".changeset/tray.md")), false);
+  assert.match(readFileSync(path.join(dir, "Cargo.toml"), "utf8"), /version = "0\.2\.0"/);
+  assert.match(
+    readFileSync(path.join(dir, "src-tauri/tauri.conf.json"), "utf8"),
+    /"version": "0\.2\.0"/,
+  );
+  assert.match(
+    readFileSync(path.join(dir, "Cargo.lock"), "utf8"),
+    /name = "boardbeat-tools"\nversion = "9\.9\.9"/,
+  );
+  const first = git(dir, ["rev-parse", "HEAD"]);
+  assert.equal(git(dir, ["rev-parse", "v0.2.0^{commit}"]), first);
+  assert.equal(git(remote, ["rev-parse", "v0.2.0^{commit}"]), first);
+  assert.equal(git(remote, ["rev-parse", "main"]), first);
+
+  const again = release();
   assert.equal(again.status, 0, again.stderr);
   assert.match(again.stdout, /already releases/);
-  assert.equal(git(remote, ["rev-parse", "v0.1.0^{commit}"]), tagged);
+  assert.equal(git(remote, ["rev-parse", "v0.2.0^{commit}"]), first);
+
+  writeChangeset(dir, "later", "patch", "Adjust the volume.");
+  commitAll(dir, "later");
+  pushMain(dir);
+  assert.equal(git(remote, ["tag", "-l"]), "v0.2.0");
+
+  const second = release();
+  assert.equal(second.status, 0, `${second.stderr}\n${second.stdout}`);
+  assert.equal(JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")).version, "0.2.1");
+  assert.match(readFileSync(path.join(dir, "CHANGELOG.md"), "utf8"), /Adjust the volume/);
+  assert.equal(git(remote, ["rev-parse", "v0.2.0^{commit}"]), first);
+  assert.notEqual(git(remote, ["rev-parse", "v0.2.1^{commit}"]), first);
+});
+
+test("release refuses a dirty tree and does not tag", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "boardbeat-dirty-"));
+  const remote = initRepo(dir);
+  writeFixture(dir, "0.1.0");
+  writeChangesetConfig(dir);
+  writeChangeset(dir, "theme", "patch", "Add a dark theme.");
+  commitAll(dir, "init");
+  pushMain(dir);
+  writeFileSync(path.join(dir, "note.txt"), "dirty\n");
+
+  const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` };
+  const result = run("node", [path.join(repo, "scripts/release-tag.mjs")], { cwd: dir, env });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /not clean/);
+  assert.equal(git(remote, ["tag", "-l"]), "");
+  assert.equal(JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")).version, "0.1.0");
 });
 
 test("release refuses a tag that points at a commit without this changelog entry", () => {
@@ -240,7 +304,9 @@ test("release refuses a tag that points at a commit without this changelog entry
     path.join(dir, "package.json"),
     `${JSON.stringify({ name: "boardbeat", version: "0.1.0", private: true }, null, 2)}\n`,
   );
+  writeChangesetConfig(dir);
   commitAll(dir, "init");
+  pushMain(dir);
   git(dir, ["tag", "-a", "v0.1.0", "-m", "v0.1.0"]);
   git(dir, ["push", "origin", "refs/tags/v0.1.0"]);
   writeFileSync(
@@ -248,6 +314,7 @@ test("release refuses a tag that points at a commit without this changelog entry
     "# boardbeat\n\n## 0.1.0\n\n### Patch Changes\n\n- First release.\n",
   );
   commitAll(dir, "changelog");
+  pushMain(dir);
 
   const result = run("node", [path.join(repo, "scripts/release-tag.mjs")], { cwd: dir });
   assert.equal(result.status, 1);
