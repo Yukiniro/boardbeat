@@ -73,7 +73,7 @@ function ChoiceSection({
   onChange: (value: string) => void;
 }) {
   return (
-    <section className="space-y-3">
+    <section className="space-y-1.5">
       <div className="flex items-baseline justify-between">
         <h2 className="text-sm font-medium">{title}</h2>
         {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
@@ -88,12 +88,12 @@ function ChoiceSection({
           <label
             key={option.value}
             className={cn(
-              "flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 transition-colors hover:bg-muted/50",
+              "flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 transition-colors hover:bg-muted/50",
               option.value === value && "border-primary bg-muted/60",
             )}
           >
             <RadioGroupItem value={option.value} />
-            <span className="text-sm font-medium">{option.label}</span>
+            <span className="text-sm font-medium whitespace-nowrap">{option.label}</span>
           </label>
         ))}
       </RadioGroup>

@@ -137,7 +137,7 @@ export default function App() {
 
       <Separator />
 
-      <section className="space-y-3">
+      <section className="space-y-2">
         <h2 className="text-sm font-medium">{t(locale, "tone")}</h2>
         <RadioGroup
           value={status.pack.id}
@@ -148,7 +148,7 @@ export default function App() {
               return next;
             })
           }
-          className="grid-cols-2 gap-2.5"
+          className="grid-cols-2 gap-2"
           aria-label={t(locale, "tone")}
         >
           {status.packs.map((pack) => (
@@ -174,7 +174,7 @@ export default function App() {
 
       <Separator />
 
-      <section className="space-y-3">
+      <section className="space-y-2">
         <Keyboard
           platform={status.platform}
           locale={locale}
@@ -202,7 +202,7 @@ export default function App() {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <main className="mx-auto flex min-h-svh max-w-md flex-col justify-between gap-3 px-5 py-5 select-none">
+    <main className="mx-auto flex min-h-svh max-w-md flex-col justify-between gap-2 px-5 py-3.5 select-none">
       {children}
     </main>
   );

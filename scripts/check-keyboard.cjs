@@ -95,14 +95,20 @@ async function check(browser, platform, width, height) {
   const kb = page.keyboard;
   const designs = page.getByRole("radiogroup", { name: "键盘外观" });
   assert.equal(await designs.getByRole("radio").count(), 2);
-  await page.getByRole("radiogroup", { name: "语言" }).getByText("English").click();
+  await page
+    .getByRole("radiogroup", { name: "语言" })
+    .getByRole("radio", { name: "English" })
+    .click();
   const englishDesigns = page.getByRole("radiogroup", { name: "Keyboard style" });
-  for (const name of ["Classic", "Slim"]) {
-    assert(await englishDesigns.getByRole("radio", { name }).isVisible());
-  }
+  await englishDesigns.getByRole("radio", { name: "Classic" }).waitFor();
+  await englishDesigns.getByRole("radio", { name: "Slim" }).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.lang), "en");
-  await page.getByRole("radiogroup", { name: "Language" }).getByText("简体中文").click();
+  await page
+    .getByRole("radiogroup", { name: "Language" })
+    .getByRole("radio", { name: "简体中文" })
+    .click();
   await designs.waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.lang), "zh-CN");
   await page.evaluate(() => localStorage.setItem("keyboard-design", "ocean"));
   await page.reload();
   await board.waitFor();
@@ -246,8 +252,8 @@ async function check(browser, platform, width, height) {
   const browser = await chromium.launch({ channel: "chrome" });
   try {
     for (const platform of ["macos", "windows"]) {
-      await check(browser, platform, 440, 660);
-      await check(browser, platform, 380, 660);
+      await check(browser, platform, 440, 600);
+      await check(browser, platform, 380, 600);
     }
   } finally {
     await browser.close();
