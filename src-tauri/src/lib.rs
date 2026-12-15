@@ -4,8 +4,8 @@ mod settings;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use keysound_core::{PackInfo, SoundGroup, Soundpack, TrackerStats};
-use keysound_input::{InputError, InputService, Permission};
+use boardbeat_core::{PackInfo, PhysicalKey, Soundpack, TrackerStats};
+use boardbeat_input::{InputError, InputService, Permission};
 use serde::Serialize;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::path::BaseDirectory;
@@ -13,7 +13,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Manager, State, WindowEvent, Wry};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
-use engine::{AudioStatus, Command, EngineHandle};
+use engine::{AudioStatus, Command, EngineHandle, PreviewEdge};
 use settings::{DEFAULT_PACK, Settings, SettingsFile, clamp_volume};
 
 const SOUNDS_RESOURCE: &str = "sounds";
@@ -197,16 +197,35 @@ fn set_pack(state: State<'_, AppState>, id: String) -> Status {
 }
 
 #[tauri::command]
-fn preview(state: State<'_, AppState>, group: SoundGroup) {
-    state.engine.send(Command::Preview(group));
+fn preview(state: State<'_, AppState>, key: PhysicalKey, edge: PreviewEdge) {
+    state.engine.send(Command::Preview(key, edge));
 }
 
 #[tauri::command]
 fn request_input_permission(state: State<'_, AppState>) -> Status {
-    if keysound_input::request_permission() == Permission::Granted {
-        state.start_input();
+    if boardbeat_input::permission() != Permission::Granted {
+        boardbeat_input::request_permission();
     }
+    state.start_input();
     state.status()
+}
+
+#[tauri::command]
+fn reveal_running_app() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let app = exe.ancestors().find(|path| path.extension().is_some_and(|ext| ext == "app"))
+            .ok_or("开发模式下，请检查启动 BoardBeat 的终端应用的输入监控权限。")?;
+        std::process::Command::new("/usr/bin/open")
+            .arg("-R")
+            .arg(app)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err("仅在 macOS 上可用".into())
 }
 
 #[tauri::command]
@@ -261,13 +280,13 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     let pause_item = MenuItem::with_id(app, "pause", pause_label(settings.paused), true, None::<&str>)?;
     let open_item = MenuItem::with_id(app, "open", "打开设置…", true, None::<&str>)?;
-    let quit_item = MenuItem::with_id(app, "quit", "退出 Keysound", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "quit", "退出 BoardBeat", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
         &[&pause_item, &pack_menu, &open_item, &PredefinedMenuItem::separator(app)?, &quit_item],
     )?;
-    let mut tray = TrayIconBuilder::with_id("keysound")
-        .tooltip("Keysound 键盘音效")
+    let mut tray = TrayIconBuilder::with_id("boardbeat")
+        .tooltip("BoardBeat 键盘音效")
         .menu(&menu)
         // The menu bar convention is a menu on click; the Windows tray
         // convention is the window on left click and the menu on right.
@@ -325,7 +344,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             std::thread::sleep(PERMISSION_POLL);
             let state = handle.state::<AppState>();
             let waiting = matches!(state.input.lock().unwrap().status, InputStatus::NeedsPermission);
-            if waiting && keysound_input::permission() == Permission::Granted {
+            if waiting && boardbeat_input::permission() == Permission::Granted {
                 state.start_input();
             }
             if !waiting {
@@ -355,9 +374,10 @@ pub fn run() {
             set_pack,
             preview,
             request_input_permission,
+            reveal_running_app,
             open_input_settings,
             restart_app,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Keysound");
+        .expect("error while running BoardBeat");
 }

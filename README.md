@@ -1,6 +1,6 @@
-# Keysound
+# BoardBeat
 
-Keysound 是一个常驻 macOS 菜单栏和 Windows 系统托盘的机械键盘音效应用。你在任何应用里打字，它都会按每个物理键播放机械键盘录音（内置青轴、茶轴、红轴、黑轴四种音色）：按下时出一声，松开时出一声回弹，长按时系统的自动重复不会追加声音。
+BoardBeat 是一个常驻 macOS 菜单栏和 Windows 系统托盘的机械键盘音效应用。你在任何应用里打字，它都会按每个物理键播放机械键盘录音（内置青轴、茶轴、红轴、黑轴四种音色）：按下时出一声，松开时出一声回弹，长按时系统的自动重复不会追加声音。
 
 它只旁听键盘事件，不拦截也不修改，原应用照常收到你的输入。它只读取"哪个物理键按下或松开"，不记录、不保存、不上传你输入的内容。
 
@@ -11,7 +11,8 @@ Keysound 是一个常驻 macOS 菜单栏和 Windows 系统托盘的机械键盘�
 - 每次敲击随机选一条录音，并对响度和音高做轻微变化，同一条录音不会连续出现两次。每个键还有固定的微小音高差，听起来像同一把键盘上的不同键。
 - 按键在键盘上的左右位置决定立体声声像，左手区偏左，右手区偏右。
 - 四种内置音色：MX Blue（青轴）、MX Brown（茶轴）、MX Red（红轴）、MX Black（黑轴），响度已对齐到同一水平，可以在设置窗口或托盘的"音色"子菜单里随时切换，切换立即生效。
-- 菜单栏或托盘可以暂停、恢复、切换音色、打开设置和退出。在 Windows 上，左键单击托盘图标打开设置，右键弹出菜单。设置窗口提供音效开关、音量、音色、开机自启动和五种声音的试听，关闭窗口后应用继续在后台运行。
+- 菜单栏或托盘可以暂停、恢复、切换音色、打开设置和退出。在 Windows 上，左键单击托盘图标打开设置，右键弹出菜单。设置窗口可以开关音效、调整音量、切换音色和设置开机自启动。关闭窗口后应用继续在后台运行。
+- 在「键盘试听」里可以选择「经典」和「轻薄」两种外观。选择会保存在本机，不改变音色和音量。敲击键盘时，对应的键帽会下沉并高亮，松手时回弹。点击屏幕上的键帽也能试听当前音色，按住多久就隔多久播放回弹声。关闭音效后仍可点击试听。窗口失焦时会清除高亮。
 - 运行中切换系统默认输出设备（例如连上蓝牙耳机或拔掉耳机）时，1 秒内自动改用新设备。
 - 可以设置开机自动启动：登录后静默运行在菜单栏或托盘，不弹出窗口（macOS 用 LaunchAgent，Windows 用注册表启动项）。
 - 音量、暂停状态和所选音色会保存，下次启动时恢复。
@@ -32,9 +33,18 @@ npm run tauri dev
 
 ### macOS 的输入监控权限
 
-首次运行时，窗口顶部会提示需要"输入监控"权限。点击"请求权限"，或者到"系统设置 → 隐私与安全性 → 输入监控"里手动打开。授权后应用会在 1.5 秒内自动开始监听。如果没有反应，点窗口里的"重新启动 Keysound"。
+首次运行时，点击「请求权限」，在「系统设置 → 隐私与安全性 → 输入监控」中打开 BoardBeat。应用会定期重新检查权限。若系统提示退出并重新打开，请按提示操作。
 
-开发模式有一个注意点：用 `npm run tauri dev` 从终端启动时，macOS 把输入监控权限记在启动它的终端应用上（Terminal、iTerm、VS Code 或 Cursor 等），所以要在输入监控列表里打开这个终端应用。打包后的 `Keysound.app` 则是给 Keysound 本身授权。
+**开关已打开但仍提示未授权**时，先重新启动 BoardBeat。如果仍然无效，点击提示中的「当前运行的应用」在 Finder 中定位正在使用的副本。在「输入监控」中移除旧的 BoardBeat 条目，重新添加这个副本并开启，再退出重开。多个同名的临时签名版本可能有不同的代码身份。
+
+本机有 Apple Development 证书时，建议使用同一签名和路径反复测试，避免每次构建都生成新的临时签名。运行以下命令后，从 Finder 打开生成的应用：
+
+```bash
+npm run build:mac:local
+open target/debug/bundle/macos/BoardBeat.app
+```
+
+直接从终端启动可执行文件（包括 `npm run tauri dev`）可能使用终端应用的权限。验证打包版本的授权时，请使用上面的 `open` 命令或从 Finder 打开。
 
 ### Windows
 
@@ -46,7 +56,7 @@ Windows 不需要任何权限，启动后立即开始监听。
 npm run tauri build
 ```
 
-- **macOS**：产物在 `target/release/bundle/macos/Keysound.app` 和 `target/release/bundle/dmg/`。当前没有签名和公证，第一次打开时请在 Finder 中右键点击应用，再选"打开"。
+- **macOS**：产物在 `target/release/bundle/macos/BoardBeat.app` 和 `target/release/bundle/dmg/`。默认使用临时签名，未公证，第一次打开时请在 Finder 中右键点击应用，再选"打开"。
 - **Windows**：产物是 `target/release/bundle/nsis/` 下的安装程序，界面有简体中文和英文。当前没有代码签名，SmartScreen 可能提示"已保护你的电脑"，点"更多信息 → 仍要运行"即可。
 
 每个平台只能打包自己的产物，要在对应系统上执行构建。也可以直接用 GitHub Actions 打包，见下一节。
@@ -67,14 +77,14 @@ git push github v0.2.0
 
 `build` 会为这个标签创建一个草稿 Release 并附上三个安装包，在 GitHub 上检查后手动发布。
 
-macOS 包只做了 ad-hoc 签名（没有 Apple 开发者证书），所以：首次打开仍需在 Finder 中右键选"打开"；每个新版本的签名都不同，更新后 macOS 可能要求重新打开"输入监控"权限，在系统设置里把旧的 Keysound 关掉再打开即可。
+CI 的 macOS 包使用临时签名，更新后可能需要[重新授权输入监控](#macos-的输入监控权限)。
 
 ## 测试
 
 ```bash
 cargo test --workspace                                      # 状态机、键位、音色包、选样、macOS 和 Windows 的按键解码
-cargo run -p keysound-core --example render                 # 离线模拟一段打字，混音到 out/typing.wav 并报告峰值和削波
-cargo run -p keysound-input --example listen                # 在真机上逐行打印收到的按键事件，排查某个键不出声时用
+cargo run -p boardbeat-core --example render                 # 离线模拟一段打字，混音到 out/typing.wav 并报告峰值和削波
+cargo run -p boardbeat-input --example listen                # 在真机上逐行打印收到的按键事件，排查某个键不出声时用
 ```
 
 在其他系统上对某个平台的代码做类型检查：
@@ -87,6 +97,15 @@ cargo clippy --workspace --target x86_64-pc-windows-msvc    # 非 Windows 机器
 
 `render` 示例会把一段脚本化的打字（普通文本、长按自动重复、⌘ 和 Shift 组合键、连续退格、小键盘、快速连击）送进与应用相同的状态机和选样逻辑，写出一段可以直接试听的 WAV。
 
+### 键盘试听回归
+
+先运行 `npm run dev`。在安装了 Chrome 的电脑上，另开终端运行以下命令。脚本在浏览器中模拟 Tauri 接口，检查两种平台布局和两种窗口尺寸下的组合键、连击、失焦、鼠标试听与减少动态效果。实际音频和系统级输入仍需在原生应用里验证。
+
+```bash
+npm install --no-save --package-lock=false playwright
+node scripts/check-keyboard.cjs
+```
+
 ## 实机验收清单
 
 下面这些要在 Mac 或 Windows 上用真实键盘验证：
@@ -97,7 +116,7 @@ cargo clippy --workspace --target x86_64-pc-windows-msvc    # 非 Windows 机器
 - 组合键正常，左右修饰键分别出声（macOS 是 ⌘ ⌥ ⌃ Shift，Windows 是 Ctrl Alt Win Shift）
 - 主键区回车和小键盘 Enter 都出声
 - 菜单栏或托盘的暂停和恢复立即生效
-- 首次按键和连续打字时的延迟是否可以接受（应用尝试 256 帧输出缓冲，设置窗口底部会显示实际缓冲）
+- 首次按键和连续打字时的延迟是否可以接受（应用尝试 256 帧输出缓冲）
 - 连续重叠播放时声音没有断裂、重复或破音
 - Windows 上：AltGr（右 Alt）只出一声，不会多出一声左 Ctrl；NumLock 打开时按方向键和导航键只出一声
 
@@ -112,7 +131,7 @@ sounds          内置音色包，每个子目录一个，启动时全部加载
 scripts         音色包导入和切片脚本
 ```
 
-整条链路是：系统按键事件 → `keysound-input` 归一成物理键的按下、松开、对账释放和重置 → 音频线程里的 `KeyTracker` 决定哪些事件出声 → `VoicePicker` 选录音并计算增益、音高和声像 → `render` 生成这次的声音 → rodio 混音输出（macOS 用 CoreAudio，Windows 用 WASAPI）。输入回调只往通道里推一个事件，不碰音频设备。
+整条链路是：系统按键事件 → `boardbeat-input` 归一成物理键的按下、松开、对账释放和重置 → 音频线程里的 `KeyTracker` 决定哪些事件出声 → `VoicePicker` 选录音并计算增益、音高和声像 → `render` 生成这次的声音 → rodio 混音输出（macOS 用 CoreAudio，Windows 用 WASAPI）。输入回调只往通道里推一个事件，不碰音频设备。
 
 平台相关的部分只有 `crates/input`。每个平台分成两层：纯解码（`mac_keys.rs`、`win_keys.rs`），在任何系统上都能跑单元测试；系统调用（`macos.rs`、`windows.rs`），只在对应平台编译。
 
@@ -121,7 +140,7 @@ scripts         音色包导入和切片脚本
 - 支持 macOS 和 Windows。在其他系统上应用能打开，可以试听，但不会监听全局按键。
 - macOS 在密码框等"安全输入"场景下不向任何事件 tap 发送按键，这时不会出声。
 - Caps Lock 在 macOS 上不报告物理松开，应用会在按下 100 毫秒后补一声回弹。
-- Windows 不允许普通程序监听以管理员身份运行的窗口（例如任务管理器、管理员终端），焦点在这些窗口时不会出声。需要的话，可以以管理员身份运行 Keysound。
+- Windows 不允许普通程序监听以管理员身份运行的窗口（例如任务管理器、管理员终端），焦点在这些窗口时不会出声。需要的话，可以以管理员身份运行 BoardBeat。
 - Windows 的锁屏、UAC 确认框和 Ctrl+Alt+Del 界面上不会出声。
 - Windows 上由软件模拟的按键（例如按键精灵、AutoHotkey 发出的按键）会被忽略，只有真实敲击才出声。
 - 睡眠唤醒、锁屏或权限变化期间丢失的松开事件，会由每 250 毫秒一次的按住状态对账静默修复。
@@ -149,4 +168,4 @@ python3 scripts/slice-recording.py recording.ogg sounds/mx-brown \
 
 `--gain-db` 用来微调整体响度。调整方法：用 `render` 示例给每个音色渲染同一段打字，用 `ffmpeg -i out/typing.wav -af ebur128 -f null -` 测出积分响度，补到和 MX Blue 一样的 -32 LUFS。
 
-音色包格式见 `sounds/*/pack.json`：`name` 和 `description`（"轴体 · 听感"）显示在设置窗口里；每个分组（`default`、`space`、`enter`、`backspace`、`modifier`）列出按下（`down`）和回弹（`up`）录音，缺失的分组回退到 `default`。在 `sounds/` 下新建一个目录放入 `pack.json` 和 WAV 文件，下次启动就会出现在音色列表里，`cargo test` 也会自动校验它。
+音色包格式见 `sounds/*/pack.json`：设置窗口显示 `name` 和 `description` 中的轴体名称（取「 · 」前的部分）；每个分组（`default`、`space`、`enter`、`backspace`、`modifier`）列出按下（`down`）和回弹（`up`）录音，缺失的分组回退到 `default`。在 `sounds/` 下新建一个目录放入 `pack.json` 和 WAV 文件，下次启动就会出现在音色列表里，`cargo test` 也会自动校验它。

@@ -11,8 +11,6 @@ export type AudioStatus =
   | { state: "ready"; device: string | null; sampleRate: number; bufferFrames: number | null }
   | { state: "unavailable"; message: string };
 
-export type SoundGroup = "default" | "space" | "enter" | "backspace" | "modifier";
-
 export type PackInfo = {
   id: string;
   name: string;
@@ -43,14 +41,15 @@ export type Status = {
   voicesPlayed: number;
 };
 
-export const keysound = {
+export const boardbeat = {
   status: () => invoke<Status>("get_status"),
   setVolume: (volume: number) => invoke<Status>("set_volume", { volume }),
   setPaused: (paused: boolean) => invoke<Status>("set_paused", { paused }),
   setAutostart: (enabled: boolean) => invoke<Status>("set_autostart", { enabled }),
   setPack: (id: string) => invoke<Status>("set_pack", { id }),
-  preview: (group: SoundGroup) => invoke<void>("preview", { group }),
+  preview: (key: string, edge: "down" | "up" | "tap") => invoke<void>("preview", { key, edge }),
   requestPermission: () => invoke<Status>("request_input_permission"),
+  revealApp: () => invoke<void>("reveal_running_app"),
   openInputSettings: () => invoke<void>("open_input_settings"),
   restart: () => invoke<void>("restart_app"),
 };

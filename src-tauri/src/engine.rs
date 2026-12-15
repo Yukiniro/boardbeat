@@ -7,15 +7,15 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use keysound_core::{
-    InputEvent, KeyTracker, PhysicalKey, SoundGroup, Soundpack, Strike, TrackerStats, Voice, VoicePicker,
+use boardbeat_core::{
+    InputEvent, KeyTracker, PhysicalKey, Soundpack, Strike, TrackerStats, Voice, VoicePicker,
     VoiceSettings, render,
 };
 use rodio::buffer::SamplesBuffer;
 use rodio::cpal::traits::{DeviceTrait, HostTrait};
 use rodio::cpal::{self, BufferSize, Device, DeviceId};
 use rodio::{DeviceSinkBuilder, MixerDeviceSink, Source};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Small enough that a press is heard with the keystroke; the device may refuse it.
 const LOW_LATENCY_FRAMES: u32 = 256;
@@ -25,11 +25,19 @@ const REOPEN_AFTER: Duration = Duration::from_secs(3);
 const DEVICE_CHECK_EVERY: Duration = Duration::from_secs(1);
 const PREVIEW_RELEASE_DELAY: Duration = Duration::from_millis(95);
 
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PreviewEdge {
+    Down,
+    Up,
+    Tap,
+}
+
 pub enum Command {
     Input(InputEvent),
     SetVolume(f32),
     SetPaused(bool),
-    Preview(SoundGroup),
+    Preview(PhysicalKey, PreviewEdge),
     SetPack(Arc<Soundpack>),
 }
 
@@ -79,7 +87,7 @@ pub fn spawn(pack: Arc<Soundpack>, volume: f32, paused: bool) -> EngineHandle {
     }));
     let thread_status = Arc::clone(&status);
     std::thread::Builder::new()
-        .name("keysound-audio".into())
+        .name("boardbeat-audio".into())
         .spawn(move || Engine::new(pack, volume, paused, thread_status).run(rx))
         .expect("spawn audio thread");
     EngineHandle { tx, status }
@@ -155,11 +163,14 @@ impl Engine {
             Command::SetVolume(volume) => self.volume = volume,
             Command::SetPaused(paused) => self.paused = paused,
             Command::SetPack(pack) => self.pack = pack,
-            Command::Preview(group) => {
-                let key = preview_key(group);
-                self.play(Strike::Down(key), Duration::ZERO);
-                self.play(Strike::Up(key), PREVIEW_RELEASE_DELAY);
-            }
+            Command::Preview(key, edge) => match edge {
+                PreviewEdge::Down => self.play(Strike::Down(key), Duration::ZERO),
+                PreviewEdge::Up => self.play(Strike::Up(key), Duration::ZERO),
+                PreviewEdge::Tap => {
+                    self.play(Strike::Down(key), Duration::ZERO);
+                    self.play(Strike::Up(key), PREVIEW_RELEASE_DELAY);
+                }
+            },
         }
     }
 
@@ -257,12 +268,18 @@ fn open_output(device: Device, failed: Arc<AtomicBool>) -> Result<(MixerDeviceSi
     builder()?.open_sink_or_fallback().map(|sink| (sink, None)).map_err(|e| e.to_string())
 }
 
-fn preview_key(group: SoundGroup) -> PhysicalKey {
-    match group {
-        SoundGroup::Default => PhysicalKey::KeyG,
-        SoundGroup::Space => PhysicalKey::Space,
-        SoundGroup::Enter => PhysicalKey::Enter,
-        SoundGroup::Backspace => PhysicalKey::Backspace,
-        SoundGroup::Modifier => PhysicalKey::ShiftLeft,
+#[cfg(test)]
+mod tests {
+    use super::{PhysicalKey, PreviewEdge};
+    use serde_json::from_str;
+
+    #[test]
+    fn preview_accepts_physical_key_codes_and_lowercase_edges() {
+        assert_eq!(from_str::<PhysicalKey>(r#""ShiftRight""#).unwrap(), PhysicalKey::ShiftRight);
+        assert!(matches!(from_str(r#""down""#), Ok(PreviewEdge::Down)));
+        assert!(matches!(from_str(r#""up""#), Ok(PreviewEdge::Up)));
+        assert!(matches!(from_str(r#""tap""#), Ok(PreviewEdge::Tap)));
+        assert!(from_str::<PhysicalKey>(r#""modifier""#).is_err());
+        assert!(from_str::<PreviewEdge>(r#""Tap""#).is_err());
     }
 }

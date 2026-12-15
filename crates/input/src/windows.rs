@@ -34,7 +34,7 @@ impl Service {
     pub fn start(sink: Sink) -> Result<Service, InputError> {
         let (ready_tx, ready_rx) = mpsc::sync_channel(1);
         let thread = std::thread::Builder::new()
-            .name("keysound-input".into())
+            .name("boardbeat-input".into())
             .spawn(move || run(sink, ready_tx))
             .map_err(|e| InputError::Startup(e.to_string()))?;
         match ready_rx.recv_timeout(STARTUP_TIMEOUT) {

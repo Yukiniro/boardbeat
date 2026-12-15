@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use keysound_core::PhysicalKey::{self, *};
+use boardbeat_core::PhysicalKey::{self, *};
 
 pub const CAPS_LOCK: u16 = 57;
 

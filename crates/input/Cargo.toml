@@ -1,11 +1,11 @@
 [package]
-name = "keysound-input"
-description = "Global, listen-only keyboard observation, normalized to keysound-core events"
+name = "boardbeat-input"
+description = "Global, listen-only keyboard observation, normalized to boardbeat-core events"
 edition.workspace = true
 version.workspace = true
 
 [dependencies]
-keysound-core.workspace = true
+boardbeat-core.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFMachPort", "CFRunLoop", "CFDate"] }
