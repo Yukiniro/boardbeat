@@ -29,7 +29,7 @@ BoardBeat 是一个常驻 macOS 菜单栏和 Windows 系统托盘的机械键盘
 
 ```bash
 pnpm install
-pnpm run tauri dev
+pnpm run dev:app
 ```
 
 ### macOS 的输入监控权限
@@ -45,16 +45,16 @@ pnpm run build:mac:local
 open target/debug/bundle/macos/BoardBeat.app
 ```
 
-直接从终端启动可执行文件（包括 `pnpm run tauri dev`）可能使用终端应用的权限。验证打包版本的授权时，请使用上面的 `open` 命令或从 Finder 打开。
+直接从终端启动可执行文件（包括 `pnpm run dev:app`）可能使用终端应用的权限。验证打包版本的授权时，请使用上面的 `open` 命令或从 Finder 打开。
 
 ### Windows
 
 Windows 不需要任何权限，启动后立即开始监听。
 
-## 打包
+## 编译打包
 
 ```bash
-pnpm run tauri build
+pnpm run build:app
 ```
 
 - **macOS**：产物在 `target/release/bundle/macos/BoardBeat.app` 和 `target/release/bundle/dmg/`。默认使用临时签名，未公证，第一次打开时请在 Finder 中右键点击应用，再选"打开"。
