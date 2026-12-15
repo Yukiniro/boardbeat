@@ -11,7 +11,11 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ubuntu-22.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v7
 
@@ -26,6 +30,10 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm exec tsc
+
+      - name: frontend lint and release tooling
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
           pnpm run lint
           pnpm run format:check
           pnpm run version:check
@@ -44,38 +52,3 @@ jobs:
 
       - name: clippy
         run: cargo clippy --workspace --exclude boardbeat --all-targets -- -D warnings
-
-  platform:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: install pnpm and Node.js
-        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
-        with:
-          runtime: node@lts
-          cache: true
-          install: false
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: '. -> target'
-
-      - name: frontend
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm run build
-
-      - name: test
-        run: cargo test --workspace
-
-      - name: clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings

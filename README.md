@@ -66,7 +66,7 @@ pnpm run build:app
 
 仓库里有三个 GitHub Actions 工作流。
 
-- `ci`：Ubuntu 上先做 `pnpm exec tsc`、`pnpm run lint`、`pnpm run format:check`、`pnpm run version:check` 和 `pnpm run test:release`，再对 `boardbeat-core` 和 `boardbeat-input` 跑 `cargo test` 和 `cargo clippy -D warnings`。macOS 和 Windows 上跑前端构建、`cargo test --workspace` 和 `cargo clippy -D warnings`，包括 `src-tauri`。
+- `ci`：Ubuntu、macOS、Windows 都先做 `pnpm exec tsc`，再对 `boardbeat-core` 和 `boardbeat-input` 跑 `cargo test` 和 `cargo clippy -D warnings`。三个系统都不编译 `src-tauri`，安装包仍由 `build` 打。Ubuntu 上另外跑 `pnpm run lint`、`pnpm run format:check`、`pnpm run version:check` 和 `pnpm run test:release`。
 - `build`：推送到 `main` 时构建 macOS（Apple 芯片和 Intel）的 `.dmg` 和 Windows 的 NSIS 安装程序，在该次运行的 Artifacts 里下载。也可以在 Actions 页面手动运行。推送 `v` 开头的标签时，`build` 创建一个草稿 Release 并附上这三个安装包。
 - `release`：只在 Actions 页面手动运行。它在 `main` 上执行 `pnpm release`。推送到 `main` 不会发布。
 
