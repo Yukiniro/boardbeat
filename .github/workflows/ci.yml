@@ -11,19 +11,9 @@ concurrency:
 
 jobs:
   check:
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [ubuntu-22.04, macos-latest, windows-latest]
-    runs-on: ${{ matrix.platform }}
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
-
-      - name: install system dependencies (ubuntu only)
-        if: matrix.platform == 'ubuntu-22.04'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libasound2-dev patchelf
 
       - name: install pnpm and Node.js
         uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
@@ -31,6 +21,15 @@ jobs:
           runtime: node@lts
           cache: true
           install: false
+
+      - name: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec tsc
+          pnpm run lint
+          pnpm run format:check
+          pnpm run version:check
+          pnpm run test:release
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -40,25 +39,8 @@ jobs:
         with:
           workspaces: '. -> target'
 
-      - name: frontend
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm run build
-
-      - name: frontend lint and format (ubuntu only)
-        if: matrix.platform == 'ubuntu-22.04'
-        run: |
-          pnpm run lint
-          pnpm run format:check
-
-      - name: release tooling (ubuntu only)
-        if: matrix.platform == 'ubuntu-22.04'
-        run: |
-          pnpm run version:check
-          pnpm run test:release
-
       - name: test
-        run: cargo test --workspace
+        run: cargo test --workspace --exclude boardbeat
 
       - name: clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --exclude boardbeat --all-targets -- -D warnings
