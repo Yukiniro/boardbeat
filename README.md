@@ -11,7 +11,8 @@ BoardBeat 是一个常驻 macOS 菜单栏和 Windows 系统托盘的机械键盘
 - 每次敲击随机选一条录音，并对响度和音高做轻微变化，同一条录音不会连续出现两次。每个键还有固定的微小音高差，听起来像同一把键盘上的不同键。
 - 按键在键盘上的左右位置决定立体声声像，左手区偏左，右手区偏右。
 - 四种内置音色：MX Blue（青轴）、MX Brown（茶轴）、MX Red（红轴）、MX Black（黑轴），响度已对齐到同一水平，可以在设置窗口或托盘的"音色"子菜单里随时切换，切换立即生效。
-- 菜单栏或托盘可以暂停、恢复、切换音色、打开设置和退出。在 Windows 上，左键单击托盘图标打开设置，右键弹出菜单。设置窗口提供音效开关、音量、音色、开机自启动和五种声音的试听，关闭窗口后应用继续在后台运行。
+- 菜单栏或托盘可以暂停、恢复、切换音色、打开设置和退出。在 Windows 上，左键单击托盘图标打开设置，右键弹出菜单。设置窗口可以开关音效、调整音量、切换音色和设置开机自启动。关闭窗口后应用继续在后台运行。
+- 在「键盘试听」里可以选择「经典」和「轻薄」两种外观。选择会保存在本机，不改变音色和音量。敲击键盘时，对应的键帽会下沉并高亮，松手时回弹。点击屏幕上的键帽也能试听当前音色，按住多久就隔多久播放回弹声。关闭音效后仍可点击试听。窗口失焦时会清除高亮。
 - 运行中切换系统默认输出设备（例如连上蓝牙耳机或拔掉耳机）时，1 秒内自动改用新设备。
 - 可以设置开机自动启动：登录后静默运行在菜单栏或托盘，不弹出窗口（macOS 用 LaunchAgent，Windows 用注册表启动项）。
 - 音量、暂停状态和所选音色会保存，下次启动时恢复。
@@ -96,6 +97,15 @@ cargo clippy --workspace --target x86_64-pc-windows-msvc    # 非 Windows 机器
 
 `render` 示例会把一段脚本化的打字（普通文本、长按自动重复、⌘ 和 Shift 组合键、连续退格、小键盘、快速连击）送进与应用相同的状态机和选样逻辑，写出一段可以直接试听的 WAV。
 
+### 键盘试听回归
+
+先运行 `npm run dev`。在安装了 Chrome 的电脑上，另开终端运行以下命令。脚本在浏览器中模拟 Tauri 接口，检查两种平台布局和两种窗口尺寸下的组合键、连击、失焦、鼠标试听与减少动态效果。实际音频和系统级输入仍需在原生应用里验证。
+
+```bash
+npm install --no-save --package-lock=false playwright
+node scripts/check-keyboard.cjs
+```
+
 ## 实机验收清单
 
 下面这些要在 Mac 或 Windows 上用真实键盘验证：
@@ -106,7 +116,7 @@ cargo clippy --workspace --target x86_64-pc-windows-msvc    # 非 Windows 机器
 - 组合键正常，左右修饰键分别出声（macOS 是 ⌘ ⌥ ⌃ Shift，Windows 是 Ctrl Alt Win Shift）
 - 主键区回车和小键盘 Enter 都出声
 - 菜单栏或托盘的暂停和恢复立即生效
-- 首次按键和连续打字时的延迟是否可以接受（应用尝试 256 帧输出缓冲，设置窗口底部会显示实际缓冲）
+- 首次按键和连续打字时的延迟是否可以接受（应用尝试 256 帧输出缓冲）
 - 连续重叠播放时声音没有断裂、重复或破音
 - Windows 上：AltGr（右 Alt）只出一声，不会多出一声左 Ctrl；NumLock 打开时按方向键和导航键只出一声
 
@@ -158,4 +168,4 @@ python3 scripts/slice-recording.py recording.ogg sounds/mx-brown \
 
 `--gain-db` 用来微调整体响度。调整方法：用 `render` 示例给每个音色渲染同一段打字，用 `ffmpeg -i out/typing.wav -af ebur128 -f null -` 测出积分响度，补到和 MX Blue 一样的 -32 LUFS。
 
-音色包格式见 `sounds/*/pack.json`：`name` 和 `description`（"轴体 · 听感"）显示在设置窗口里；每个分组（`default`、`space`、`enter`、`backspace`、`modifier`）列出按下（`down`）和回弹（`up`）录音，缺失的分组回退到 `default`。在 `sounds/` 下新建一个目录放入 `pack.json` 和 WAV 文件，下次启动就会出现在音色列表里，`cargo test` 也会自动校验它。
+音色包格式见 `sounds/*/pack.json`：设置窗口显示 `name` 和 `description` 中的轴体名称（取「 · 」前的部分）；每个分组（`default`、`space`、`enter`、`backspace`、`modifier`）列出按下（`down`）和回弹（`up`）录音，缺失的分组回退到 `default`。在 `sounds/` 下新建一个目录放入 `pack.json` 和 WAV 文件，下次启动就会出现在音色列表里，`cargo test` 也会自动校验它。

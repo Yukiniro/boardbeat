@@ -15,7 +15,7 @@
         "label": "main",
         "title": "BoardBeat",
         "width": 440,
-        "height": 760,
+        "height": 600,
         "minWidth": 380,
         "minHeight": 600,
         "resizable": true,

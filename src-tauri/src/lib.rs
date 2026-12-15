@@ -4,7 +4,7 @@ mod settings;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use boardbeat_core::{PackInfo, SoundGroup, Soundpack, TrackerStats};
+use boardbeat_core::{PackInfo, PhysicalKey, Soundpack, TrackerStats};
 use boardbeat_input::{InputError, InputService, Permission};
 use serde::Serialize;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -13,7 +13,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Manager, State, WindowEvent, Wry};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
-use engine::{AudioStatus, Command, EngineHandle};
+use engine::{AudioStatus, Command, EngineHandle, PreviewEdge};
 use settings::{DEFAULT_PACK, Settings, SettingsFile, clamp_volume};
 
 const SOUNDS_RESOURCE: &str = "sounds";
@@ -197,8 +197,8 @@ fn set_pack(state: State<'_, AppState>, id: String) -> Status {
 }
 
 #[tauri::command]
-fn preview(state: State<'_, AppState>, group: SoundGroup) {
-    state.engine.send(Command::Preview(group));
+fn preview(state: State<'_, AppState>, key: PhysicalKey, edge: PreviewEdge) {
+    state.engine.send(Command::Preview(key, edge));
 }
 
 #[tauri::command]
