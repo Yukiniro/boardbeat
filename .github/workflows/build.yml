@@ -53,6 +53,7 @@ jobs:
 
       - name: release notes
         id: notes
+        shell: bash
         run: |
           version="${GITHUB_REF_NAME#v}"
           delimiter="RELEASE_NOTES_EOF_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
