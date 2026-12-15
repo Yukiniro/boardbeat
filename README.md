@@ -67,7 +67,7 @@ pnpm run build:app
 
 仓库里有三个 GitHub Actions 工作流。
 
-- `ci`：Ubuntu、macOS、Windows 都先做 `pnpm exec tsc`，再对 `boardbeat-core` 和 `boardbeat-input` 跑 `cargo test` 和 `cargo clippy -D warnings`。三个系统都不编译 `src-tauri`，安装包仍由 `build` 打。Ubuntu 上另外跑 `pnpm run lint`、`pnpm run format:check`、`pnpm run version:check` 和 `pnpm run test:release`。
+- `ci`：只在 Ubuntu 上跑一次。前端做 `pnpm exec tsc`、`pnpm run lint`、`pnpm run format:check`、`pnpm run version:check` 和 `pnpm run test:release`。`boardbeat-core` 和 `boardbeat-input` 跑 `cargo test` 和 `cargo clippy -D warnings`。macOS 与 Windows 的键盘监听在同一台机器上交叉 clippy（`aarch64-apple-darwin`、`x86_64-pc-windows-msvc`），不编译 `src-tauri`。安装包仍由 `build` 打。
 - `build`：推送到 `main` 时构建 macOS（Apple 芯片和 Intel）的 `.dmg` 和 Windows 的 NSIS 安装程序，在该次运行的 Artifacts 里下载。也可以在 Actions 页面手动运行。推送 `v` 开头的标签时，`build` 创建一个草稿 Release 并附上这三个安装包。
 - `release`：只在 Actions 页面手动运行。它在 `main` 上执行 `pnpm release`。推送到 `main` 不会发布。
 
@@ -116,6 +116,8 @@ rustup target add aarch64-apple-darwin x86_64-pc-windows-msvc
 cargo clippy --workspace --target aarch64-apple-darwin
 cargo clippy --workspace --target x86_64-pc-windows-msvc    # 非 Windows 机器上需要 llvm-rc 来编译应用图标资源
 ```
+
+CI 只对 `boardbeat-input` 做这两次交叉检查，不编译 `src-tauri`，所以不需要 llvm-rc。
 
 `render` 示例会把一段脚本化的打字（普通文本、长按自动重复、⌘ 和 Shift 组合键、连续退格、小键盘、快速连击）送进与应用相同的状态机和选样逻辑，写出一段可以直接试听的 WAV。
 
