@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use boardbeat_core::{
     InputEvent, KeyTracker, PhysicalKey, Soundpack, Strike, TrackerStats, Voice, VoicePicker,
-    VoiceSettings, render,
+    VoiceSettings, apply_output_gain, render,
 };
 use rodio::buffer::SamplesBuffer;
 use rodio::cpal::traits::{DeviceTrait, HostTrait};
@@ -194,7 +194,8 @@ impl Engine {
         if voice.gain <= 0.0 || !self.ensure_output() {
             return;
         }
-        let (rate, data) = render(&voice, &self.pack);
+        let (rate, mut data) = render(&voice, &self.pack);
+        apply_output_gain(&mut data);
         let Some(output) = &self.output else { return };
         let source = SamplesBuffer::new(NonZero::new(2).unwrap(), NonZero::new(rate).unwrap(), data);
         if delay.is_zero() {

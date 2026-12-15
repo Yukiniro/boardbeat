@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use boardbeat_core::PhysicalKey::{self, *};
 use boardbeat_core::{InputEvent, KeyTracker, Soundpack, VoicePicker, VoiceSettings, render};
 
+/// Pack-alignment level, before the audio thread's output gain.
 const MASTER_GAIN: f32 = 0.6;
 
 struct Script {
