@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use keysound_core::{PhysicalKey, SoundGroup, Soundpack, Strike, VoicePicker, VoiceSettings, render};
+use boardbeat_core::{PhysicalKey, SoundGroup, Soundpack, Strike, VoicePicker, VoiceSettings, render};
 
 fn bundled() -> Vec<Soundpack> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sounds");

@@ -184,6 +184,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "boardbeat"
+version = "0.1.0"
+dependencies = [
+ "boardbeat-core",
+ "boardbeat-input",
+ "rodio",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-autostart",
+]
+
+[[package]]
+name = "boardbeat-core"
+version = "0.1.0"
+dependencies = [
+ "hound",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "boardbeat-input"
+version = "0.1.0"
+dependencies = [
+ "boardbeat-core",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "brotli"
 version = "9.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1683,39 +1716,6 @@ checksum = "0fbe853b403ae61a04233030ae8a79d94975281ed9770a1f9e246732b534b28d"
 dependencies = [
  "bitflags",
  "serde",
-]
-
-[[package]]
-name = "keysound"
-version = "0.1.0"
-dependencies = [
- "keysound-core",
- "keysound-input",
- "rodio",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-autostart",
-]
-
-[[package]]
-name = "keysound-core"
-version = "0.1.0"
-dependencies = [
- "hound",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "keysound-input"
-version = "0.1.0"
-dependencies = [
- "keysound-core",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "windows-sys 0.61.2",
 ]
 
 [[package]]

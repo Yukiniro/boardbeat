@@ -8,7 +8,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { keysound, type PackInfo, type SoundGroup, type Status } from "@/lib/keysound";
+import { boardbeat, type PackInfo, type SoundGroup, type Status } from "@/lib/boardbeat";
 import { cn } from "@/lib/utils";
 
 const POLL_MS = 1000;
@@ -51,7 +51,7 @@ export default function App() {
   );
 
   useEffect(() => {
-    const tick = () => run(keysound.status);
+    const tick = () => run(boardbeat.status);
     tick();
     const id = window.setInterval(tick, POLL_MS);
     return () => window.clearInterval(id);
@@ -64,8 +64,8 @@ export default function App() {
           {error ? (
             <>
               <ShieldAlertIcon className="size-6" />
-              <p className="text-sm font-medium text-foreground">无法连接到 Keysound 后台</p>
-              <p className="max-w-64 text-xs">请从 Keysound 应用中打开这个窗口。详细信息：{error}</p>
+              <p className="text-sm font-medium text-foreground">无法连接到 BoardBeat 后台</p>
+              <p className="max-w-64 text-xs">请从 BoardBeat 应用中打开这个窗口。详细信息：{error}</p>
             </>
           ) : (
             <>
@@ -89,7 +89,7 @@ export default function App() {
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <KeyboardIcon className="size-5" />
-            <h1 className="text-lg font-semibold tracking-tight">Keysound</h1>
+            <h1 className="text-lg font-semibold tracking-tight">BoardBeat</h1>
           </div>
           <StatusLine status={status} />
         </div>
@@ -97,7 +97,7 @@ export default function App() {
           <span className="text-muted-foreground">{enabled ? "音效开" : "音效关"}</span>
           <Switch
             checked={enabled}
-            onCheckedChange={(on) => run(() => keysound.setPaused(!on))}
+            onCheckedChange={(on) => run(() => boardbeat.setPaused(!on))}
             aria-label="音效开关"
           />
         </label>
@@ -131,7 +131,7 @@ export default function App() {
             onValueChange={([v]) => {
               dragging.current = true;
               setVolume(v / 100);
-              run(() => keysound.setVolume(v / 100));
+              run(() => boardbeat.setVolume(v / 100));
             }}
             onValueCommit={() => {
               dragging.current = false;
@@ -147,7 +147,7 @@ export default function App() {
           </span>
           <Switch
             checked={status.autostart}
-            onCheckedChange={(on) => run(() => keysound.setAutostart(on))}
+            onCheckedChange={(on) => run(() => boardbeat.setAutostart(on))}
             aria-label="开机自动启动"
           />
         </label>
@@ -164,8 +164,8 @@ export default function App() {
           value={status.pack.id}
           onValueChange={(id) =>
             run(async () => {
-              const next = await keysound.setPack(id);
-              await keysound.preview("default");
+              const next = await boardbeat.setPack(id);
+              await boardbeat.preview("default");
               return next;
             })
           }
@@ -201,7 +201,7 @@ export default function App() {
         </div>
         <div className="grid grid-cols-2 gap-2.5">
           {previews(status.platform).map((p) => (
-            <Keycap key={p.group} label={p.label} hint={p.hint} wide={p.wide} onPress={() => run(() => keysound.preview(p.group))} />
+            <Keycap key={p.group} label={p.label} hint={p.hint} wide={p.wide} onPress={() => run(() => boardbeat.preview(p.group))} />
           ))}
         </div>
         {status.paused && <p className="text-xs text-muted-foreground">音效已关闭，但试听仍会发声。</p>}
@@ -215,7 +215,7 @@ export default function App() {
         </p>
         <p>
           {listening
-            ? `关闭窗口后 Keysound 会继续在${trayName(status.platform)}运行。`
+            ? `关闭窗口后 BoardBeat 会继续在${trayName(status.platform)}运行。`
             : `关闭窗口后可从${trayName(status.platform)}图标重新打开。`}
         </p>
         {status.audio.state === "ready" && (
@@ -266,19 +266,19 @@ function InputNotice({ status, onAction }: { status: Status; onAction: (a: () =>
           <ShieldAlertIcon />
           <AlertTitle>需要「输入监控」权限</AlertTitle>
           <AlertDescription className="space-y-3">
-            <p>Keysound 只读取哪个键被按下和松开，用来播放对应的声音。它不会记录、保存或上传你输入的内容。</p>
+            <p>BoardBeat 只读取哪个键被按下和松开，用来播放对应的声音。它不会记录、保存或上传你输入的内容。</p>
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => onAction(keysound.requestPermission)}>
+              <Button size="sm" onClick={() => onAction(boardbeat.requestPermission)}>
                 请求权限
               </Button>
-              <Button size="sm" variant="outline" onClick={() => onAction(keysound.openInputSettings)}>
+              <Button size="sm" variant="outline" onClick={() => onAction(boardbeat.openInputSettings)}>
                 打开系统设置
               </Button>
             </div>
             <p className="text-xs">
-              在「隐私与安全性 → 输入监控」中打开 Keysound。授权后会自动开始；如果没有反应，
-              <button type="button" className="underline underline-offset-2" onClick={() => onAction(keysound.restart)}>
-                重新启动 Keysound
+              在「隐私与安全性 → 输入监控」中打开 BoardBeat。授权后会自动开始；如果没有反应，
+              <button type="button" className="underline underline-offset-2" onClick={() => onAction(boardbeat.restart)}>
+                重新启动 BoardBeat
               </button>
               。
             </p>
@@ -300,8 +300,8 @@ function InputNotice({ status, onAction }: { status: Status; onAction: (a: () =>
           <AlertTitle>按键监听启动失败</AlertTitle>
           <AlertDescription className="space-y-2">
             <p>{status.input.message}</p>
-            <Button size="sm" variant="outline" onClick={() => onAction(keysound.restart)}>
-              重新启动 Keysound
+            <Button size="sm" variant="outline" onClick={() => onAction(boardbeat.restart)}>
+              重新启动 BoardBeat
             </Button>
           </AlertDescription>
         </Alert>

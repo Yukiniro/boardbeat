@@ -1,20 +1,20 @@
 [package]
-name = "keysound"
+name = "boardbeat"
 version.workspace = true
 description = "Mechanical keyboard sounds while you type"
 edition.workspace = true
 
 
 [lib]
-name = "keysound_lib"
+name = "boardbeat_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-keysound-core.workspace = true
-keysound-input.workspace = true
+boardbeat-core.workspace = true
+boardbeat-input.workspace = true
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 serde.workspace = true
 serde_json.workspace = true

@@ -1,16 +1,16 @@
 //! Prints every keyboard event the system reports, one per line, for checking
 //! key mapping and repeat handling on real hardware.
 //!
-//! cargo run -p keysound-input --example listen [seconds]
+//! cargo run -p boardbeat-input --example listen [seconds]
 
 use std::io::Write;
 use std::time::{Duration, Instant};
 
-use keysound_input::{InputEvent, InputService, Permission};
+use boardbeat_input::{InputEvent, InputService, Permission};
 
 fn main() {
     let seconds: u64 = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(30);
-    if keysound_input::request_permission() != Permission::Granted {
+    if boardbeat_input::request_permission() != Permission::Granted {
         eprintln!("keyboard observation is not permitted; grant Input Monitoring and run again");
         std::process::exit(1);
     }

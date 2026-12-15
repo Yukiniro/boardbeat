@@ -43,7 +43,7 @@ export type Status = {
   voicesPlayed: number;
 };
 
-export const keysound = {
+export const boardbeat = {
   status: () => invoke<Status>("get_status"),
   setVolume: (volume: number) => invoke<Status>("set_volume", { volume }),
   setPaused: (paused: boolean) => invoke<Status>("set_paused", { paused }),

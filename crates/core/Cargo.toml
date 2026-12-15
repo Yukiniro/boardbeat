@@ -1,5 +1,5 @@
 [package]
-name = "keysound-core"
+name = "boardbeat-core"
 description = "Platform-independent key tracking, key layout, sound packs and voice rendering"
 edition.workspace = true
 version.workspace = true

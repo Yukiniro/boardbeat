@@ -12,7 +12,7 @@ use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use keysound_core::{InputEvent, PhysicalKey};
+use boardbeat_core::{InputEvent, PhysicalKey};
 use objc2_core_foundation::{CFMachPort, CFRetained, CFRunLoop, kCFRunLoopDefaultMode};
 use objc2_core_graphics::{
     CGEvent, CGEventField, CGEventMask, CGEventSource, CGEventSourceStateID, CGEventTapLocation,
@@ -52,7 +52,7 @@ impl Service {
         let (ready_tx, ready_rx) = mpsc::sync_channel(1);
         let thread_stop = Arc::clone(&stop);
         let thread = std::thread::Builder::new()
-            .name("keysound-input".into())
+            .name("boardbeat-input".into())
             .spawn(move || run(sink, thread_stop, ready_tx))
             .map_err(|e| InputError::Startup(e.to_string()))?;
         match ready_rx.recv_timeout(STARTUP_TIMEOUT) {

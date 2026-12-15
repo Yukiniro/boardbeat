@@ -5,8 +5,8 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-use keysound_core::InputEvent;
-use keysound_core::PhysicalKey::{self, *};
+use boardbeat_core::InputEvent;
+use boardbeat_core::PhysicalKey::{self, *};
 
 /// `KBDLLHOOKSTRUCT::flags` bits.
 pub const LLKHF_EXTENDED: u32 = 0x01;

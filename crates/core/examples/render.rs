@@ -1,12 +1,12 @@
 //! Offline end-to-end check: scripted typing -> KeyTracker -> VoicePicker ->
 //! render -> mix -> WAV, with a report on peaks and clipping.
 //!
-//! cargo run -p keysound-core --example render -- sounds/mx-blue out/typing.wav
+//! cargo run -p boardbeat-core --example render -- sounds/mx-blue out/typing.wav
 
 use std::path::PathBuf;
 
-use keysound_core::PhysicalKey::{self, *};
-use keysound_core::{InputEvent, KeyTracker, Soundpack, VoicePicker, VoiceSettings, render};
+use boardbeat_core::PhysicalKey::{self, *};
+use boardbeat_core::{InputEvent, KeyTracker, Soundpack, VoicePicker, VoiceSettings, render};
 
 const MASTER_GAIN: f32 = 0.6;
 

@@ -7,7 +7,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use keysound_core::{
+use boardbeat_core::{
     InputEvent, KeyTracker, PhysicalKey, SoundGroup, Soundpack, Strike, TrackerStats, Voice, VoicePicker,
     VoiceSettings, render,
 };
@@ -79,7 +79,7 @@ pub fn spawn(pack: Arc<Soundpack>, volume: f32, paused: bool) -> EngineHandle {
     }));
     let thread_status = Arc::clone(&status);
     std::thread::Builder::new()
-        .name("keysound-audio".into())
+        .name("boardbeat-audio".into())
         .spawn(move || Engine::new(pack, volume, paused, thread_status).run(rx))
         .expect("spawn audio thread");
     EngineHandle { tx, status }

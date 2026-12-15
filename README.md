@@ -1,6 +1,6 @@
-# Keysound
+# BoardBeat
 
-Keysound 是一个常驻 macOS 菜单栏和 Windows 系统托盘的机械键盘音效应用。你在任何应用里打字，它都会按每个物理键播放机械键盘录音（内置青轴、茶轴、红轴、黑轴四种音色）：按下时出一声，松开时出一声回弹，长按时系统的自动重复不会追加声音。
+BoardBeat 是一个常驻 macOS 菜单栏和 Windows 系统托盘的机械键盘音效应用。你在任何应用里打字，它都会按每个物理键播放机械键盘录音（内置青轴、茶轴、红轴、黑轴四种音色）：按下时出一声，松开时出一声回弹，长按时系统的自动重复不会追加声音。
 
 它只旁听键盘事件，不拦截也不修改，原应用照常收到你的输入。它只读取"哪个物理键按下或松开"，不记录、不保存、不上传你输入的内容。
 
@@ -32,9 +32,9 @@ npm run tauri dev
 
 ### macOS 的输入监控权限
 
-首次运行时，窗口顶部会提示需要"输入监控"权限。点击"请求权限"，或者到"系统设置 → 隐私与安全性 → 输入监控"里手动打开。授权后应用会在 1.5 秒内自动开始监听。如果没有反应，点窗口里的"重新启动 Keysound"。
+首次运行时，窗口顶部会提示需要"输入监控"权限。点击"请求权限"，或者到"系统设置 → 隐私与安全性 → 输入监控"里手动打开。授权后应用会在 1.5 秒内自动开始监听。如果没有反应，点窗口里的"重新启动 BoardBeat"。
 
-开发模式有一个注意点：用 `npm run tauri dev` 从终端启动时，macOS 把输入监控权限记在启动它的终端应用上（Terminal、iTerm、VS Code 或 Cursor 等），所以要在输入监控列表里打开这个终端应用。打包后的 `Keysound.app` 则是给 Keysound 本身授权。
+开发模式有一个注意点：用 `npm run tauri dev` 从终端启动时，macOS 把输入监控权限记在启动它的终端应用上（Terminal、iTerm、VS Code 或 Cursor 等），所以要在输入监控列表里打开这个终端应用。打包后的 `BoardBeat.app` 则是给 BoardBeat 本身授权。
 
 ### Windows
 
@@ -46,7 +46,7 @@ Windows 不需要任何权限，启动后立即开始监听。
 npm run tauri build
 ```
 
-- **macOS**：产物在 `target/release/bundle/macos/Keysound.app` 和 `target/release/bundle/dmg/`。当前没有签名和公证，第一次打开时请在 Finder 中右键点击应用，再选"打开"。
+- **macOS**：产物在 `target/release/bundle/macos/BoardBeat.app` 和 `target/release/bundle/dmg/`。当前没有签名和公证，第一次打开时请在 Finder 中右键点击应用，再选"打开"。
 - **Windows**：产物是 `target/release/bundle/nsis/` 下的安装程序，界面有简体中文和英文。当前没有代码签名，SmartScreen 可能提示"已保护你的电脑"，点"更多信息 → 仍要运行"即可。
 
 每个平台只能打包自己的产物，要在对应系统上执行构建。也可以直接用 GitHub Actions 打包，见下一节。
@@ -67,14 +67,14 @@ git push github v0.2.0
 
 `build` 会为这个标签创建一个草稿 Release 并附上三个安装包，在 GitHub 上检查后手动发布。
 
-macOS 包只做了 ad-hoc 签名（没有 Apple 开发者证书），所以：首次打开仍需在 Finder 中右键选"打开"；每个新版本的签名都不同，更新后 macOS 可能要求重新打开"输入监控"权限，在系统设置里把旧的 Keysound 关掉再打开即可。
+macOS 包只做了 ad-hoc 签名（没有 Apple 开发者证书），所以：首次打开仍需在 Finder 中右键选"打开"；每个新版本的签名都不同，更新后 macOS 可能要求重新打开"输入监控"权限，在系统设置里把旧的 BoardBeat 关掉再打开即可。
 
 ## 测试
 
 ```bash
 cargo test --workspace                                      # 状态机、键位、音色包、选样、macOS 和 Windows 的按键解码
-cargo run -p keysound-core --example render                 # 离线模拟一段打字，混音到 out/typing.wav 并报告峰值和削波
-cargo run -p keysound-input --example listen                # 在真机上逐行打印收到的按键事件，排查某个键不出声时用
+cargo run -p boardbeat-core --example render                 # 离线模拟一段打字，混音到 out/typing.wav 并报告峰值和削波
+cargo run -p boardbeat-input --example listen                # 在真机上逐行打印收到的按键事件，排查某个键不出声时用
 ```
 
 在其他系统上对某个平台的代码做类型检查：
@@ -112,7 +112,7 @@ sounds          内置音色包，每个子目录一个，启动时全部加载
 scripts         音色包导入和切片脚本
 ```
 
-整条链路是：系统按键事件 → `keysound-input` 归一成物理键的按下、松开、对账释放和重置 → 音频线程里的 `KeyTracker` 决定哪些事件出声 → `VoicePicker` 选录音并计算增益、音高和声像 → `render` 生成这次的声音 → rodio 混音输出（macOS 用 CoreAudio，Windows 用 WASAPI）。输入回调只往通道里推一个事件，不碰音频设备。
+整条链路是：系统按键事件 → `boardbeat-input` 归一成物理键的按下、松开、对账释放和重置 → 音频线程里的 `KeyTracker` 决定哪些事件出声 → `VoicePicker` 选录音并计算增益、音高和声像 → `render` 生成这次的声音 → rodio 混音输出（macOS 用 CoreAudio，Windows 用 WASAPI）。输入回调只往通道里推一个事件，不碰音频设备。
 
 平台相关的部分只有 `crates/input`。每个平台分成两层：纯解码（`mac_keys.rs`、`win_keys.rs`），在任何系统上都能跑单元测试；系统调用（`macos.rs`、`windows.rs`），只在对应平台编译。
 
@@ -121,7 +121,7 @@ scripts         音色包导入和切片脚本
 - 支持 macOS 和 Windows。在其他系统上应用能打开，可以试听，但不会监听全局按键。
 - macOS 在密码框等"安全输入"场景下不向任何事件 tap 发送按键，这时不会出声。
 - Caps Lock 在 macOS 上不报告物理松开，应用会在按下 100 毫秒后补一声回弹。
-- Windows 不允许普通程序监听以管理员身份运行的窗口（例如任务管理器、管理员终端），焦点在这些窗口时不会出声。需要的话，可以以管理员身份运行 Keysound。
+- Windows 不允许普通程序监听以管理员身份运行的窗口（例如任务管理器、管理员终端），焦点在这些窗口时不会出声。需要的话，可以以管理员身份运行 BoardBeat。
 - Windows 的锁屏、UAC 确认框和 Ctrl+Alt+Del 界面上不会出声。
 - Windows 上由软件模拟的按键（例如按键精灵、AutoHotkey 发出的按键）会被忽略，只有真实敲击才出声。
 - 睡眠唤醒、锁屏或权限变化期间丢失的松开事件，会由每 250 毫秒一次的按住状态对账静默修复。
