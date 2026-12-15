@@ -203,10 +203,29 @@ fn preview(state: State<'_, AppState>, group: SoundGroup) {
 
 #[tauri::command]
 fn request_input_permission(state: State<'_, AppState>) -> Status {
-    if boardbeat_input::request_permission() == Permission::Granted {
-        state.start_input();
+    if boardbeat_input::permission() != Permission::Granted {
+        boardbeat_input::request_permission();
     }
+    state.start_input();
     state.status()
+}
+
+#[tauri::command]
+fn reveal_running_app() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let app = exe.ancestors().find(|path| path.extension().is_some_and(|ext| ext == "app"))
+            .ok_or("开发模式下，请检查启动 BoardBeat 的终端应用的输入监控权限。")?;
+        std::process::Command::new("/usr/bin/open")
+            .arg("-R")
+            .arg(app)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err("仅在 macOS 上可用".into())
 }
 
 #[tauri::command]
@@ -355,6 +374,7 @@ pub fn run() {
             set_pack,
             preview,
             request_input_permission,
+            reveal_running_app,
             open_input_settings,
             restart_app,
         ])

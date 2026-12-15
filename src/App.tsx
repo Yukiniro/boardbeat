@@ -264,9 +264,9 @@ function InputNotice({ status, onAction }: { status: Status; onAction: (a: () =>
       return (
         <Alert>
           <ShieldAlertIcon />
-          <AlertTitle>需要「输入监控」权限</AlertTitle>
+          <AlertTitle>当前版本尚未获得输入监控权限</AlertTitle>
           <AlertDescription className="space-y-3">
-            <p>BoardBeat 只读取哪个键被按下和松开，用来播放对应的声音。它不会记录、保存或上传你输入的内容。</p>
+            <p>BoardBeat 需要读取按键来播放音效，不记录或上传输入内容。</p>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" onClick={() => onAction(boardbeat.requestPermission)}>
                 请求权限
@@ -276,11 +276,14 @@ function InputNotice({ status, onAction }: { status: Status; onAction: (a: () =>
               </Button>
             </div>
             <p className="text-xs">
-              在「隐私与安全性 → 输入监控」中打开 BoardBeat。授权后会自动开始；如果没有反应，
+              如果开关已打开，请先
               <button type="button" className="underline underline-offset-2" onClick={() => onAction(boardbeat.restart)}>
                 重新启动 BoardBeat
               </button>
-              。
+              。仍无效时，请在「输入监控」中移除旧条目，再添加
+              <button type="button" className="underline underline-offset-2" onClick={() => onAction(boardbeat.revealApp)}>
+                当前运行的应用
+              </button>。
             </p>
           </AlertDescription>
         </Alert>

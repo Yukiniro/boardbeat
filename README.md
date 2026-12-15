@@ -32,9 +32,18 @@ npm run tauri dev
 
 ### macOS 的输入监控权限
 
-首次运行时，窗口顶部会提示需要"输入监控"权限。点击"请求权限"，或者到"系统设置 → 隐私与安全性 → 输入监控"里手动打开。授权后应用会在 1.5 秒内自动开始监听。如果没有反应，点窗口里的"重新启动 BoardBeat"。
+首次运行时，点击「请求权限」，在「系统设置 → 隐私与安全性 → 输入监控」中打开 BoardBeat。应用会定期重新检查权限。若系统提示退出并重新打开，请按提示操作。
 
-开发模式有一个注意点：用 `npm run tauri dev` 从终端启动时，macOS 把输入监控权限记在启动它的终端应用上（Terminal、iTerm、VS Code 或 Cursor 等），所以要在输入监控列表里打开这个终端应用。打包后的 `BoardBeat.app` 则是给 BoardBeat 本身授权。
+**开关已打开但仍提示未授权**时，先重新启动 BoardBeat。如果仍然无效，点击提示中的「当前运行的应用」在 Finder 中定位正在使用的副本。在「输入监控」中移除旧的 BoardBeat 条目，重新添加这个副本并开启，再退出重开。多个同名的临时签名版本可能有不同的代码身份。
+
+本机有 Apple Development 证书时，建议使用同一签名和路径反复测试，避免每次构建都生成新的临时签名。运行以下命令后，从 Finder 打开生成的应用：
+
+```bash
+npm run build:mac:local
+open target/debug/bundle/macos/BoardBeat.app
+```
+
+直接从终端启动可执行文件（包括 `npm run tauri dev`）可能使用终端应用的权限。验证打包版本的授权时，请使用上面的 `open` 命令或从 Finder 打开。
 
 ### Windows
 
@@ -46,7 +55,7 @@ Windows 不需要任何权限，启动后立即开始监听。
 npm run tauri build
 ```
 
-- **macOS**：产物在 `target/release/bundle/macos/BoardBeat.app` 和 `target/release/bundle/dmg/`。当前没有签名和公证，第一次打开时请在 Finder 中右键点击应用，再选"打开"。
+- **macOS**：产物在 `target/release/bundle/macos/BoardBeat.app` 和 `target/release/bundle/dmg/`。默认使用临时签名，未公证，第一次打开时请在 Finder 中右键点击应用，再选"打开"。
 - **Windows**：产物是 `target/release/bundle/nsis/` 下的安装程序，界面有简体中文和英文。当前没有代码签名，SmartScreen 可能提示"已保护你的电脑"，点"更多信息 → 仍要运行"即可。
 
 每个平台只能打包自己的产物，要在对应系统上执行构建。也可以直接用 GitHub Actions 打包，见下一节。
@@ -67,7 +76,7 @@ git push github v0.2.0
 
 `build` 会为这个标签创建一个草稿 Release 并附上三个安装包，在 GitHub 上检查后手动发布。
 
-macOS 包只做了 ad-hoc 签名（没有 Apple 开发者证书），所以：首次打开仍需在 Finder 中右键选"打开"；每个新版本的签名都不同，更新后 macOS 可能要求重新打开"输入监控"权限，在系统设置里把旧的 BoardBeat 关掉再打开即可。
+CI 的 macOS 包使用临时签名，更新后可能需要[重新授权输入监控](#macos-的输入监控权限)。
 
 ## 测试
 

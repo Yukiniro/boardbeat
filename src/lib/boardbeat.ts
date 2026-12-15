@@ -51,6 +51,7 @@ export const boardbeat = {
   setPack: (id: string) => invoke<Status>("set_pack", { id }),
   preview: (group: SoundGroup) => invoke<void>("preview", { group }),
   requestPermission: () => invoke<Status>("request_input_permission"),
+  revealApp: () => invoke<void>("reveal_running_app"),
   openInputSettings: () => invoke<void>("open_input_settings"),
   restart: () => invoke<void>("restart_app"),
 };
