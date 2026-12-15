@@ -218,3 +218,7 @@ mod tests {
         assert_eq!(state.on_record(record(0x1E, 0, false), start), Some(InputEvent::Down { key: KeyA, repeat: false }));
     }
 }
+
+#[cfg(test)]
+#[path = "strike_policy.rs"]
+mod strike_policy;
