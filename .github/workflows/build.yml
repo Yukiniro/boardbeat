@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   bundle:
+    if: ${{ !contains(github.event.head_commit.message, '[publish release]') }}
     permissions:
       contents: write
     strategy:

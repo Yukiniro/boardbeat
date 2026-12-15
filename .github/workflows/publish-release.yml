@@ -1,0 +1,36 @@
+name: publish release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    if: contains(github.event.head_commit.message, '[publish release]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: publish v0.2.0
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/482868616" -F draft=false
+          draft=$(gh api "repos/${GITHUB_REPOSITORY}/releases/482868616" --jq .draft)
+          test "$draft" = "false"
+
+      - name: remove this one-shot publisher
+        run: |
+          set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout HEAD~1 -- .github/workflows/ci.yml .github/workflows/build.yml
+          git rm -f .github/workflows/publish-release.yml
+          git commit -m "ci: remove the one-shot v0.2.0 publisher"
+          git push origin HEAD:main
