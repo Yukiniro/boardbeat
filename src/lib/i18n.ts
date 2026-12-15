@@ -15,7 +15,6 @@ export function isLocalePreference(value: string): value is LocalePreference {
   return value === "system" || value in catalog;
 }
 
-/** "青轴 · 清脆的咔嗒声": the switch type, then how it sounds. A pack added to sounds/ keeps its own description. */
 export function packLine(locale: Locale, pack: PackInfo): string | null {
   const id = `pack.${pack.id}`;
   return id in catalog[locale] ? t(locale, id as MessageId) : pack.description;

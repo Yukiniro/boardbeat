@@ -4,10 +4,8 @@ use std::sync::LazyLock;
 use boardbeat_core::PackInfo;
 use serde::{Deserialize, Serialize, Serializer};
 
-/// Every user-facing string, shared with the settings window.
 const CATALOG: &str = include_str!("../../src/messages.json");
 
-/// The language the app is shown in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Locale {
     ZhCn,
@@ -31,8 +29,6 @@ impl Serialize for Locale {
     }
 }
 
-/// The saved choice. Anything other than a known locale tag reads as
-/// `System`, so a bad value never discards the rest of the settings file.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "serde_json::Value", into = "&'static str")]
 pub enum LocalePreference {
@@ -41,9 +37,15 @@ pub enum LocalePreference {
     Fixed(Locale),
 }
 
+impl LocalePreference {
+    fn or_system(value: serde_json::Value) -> Self {
+        Locale::ALL.into_iter().find(|locale| value == locale.tag()).map_or(Self::System, Self::Fixed)
+    }
+}
+
 impl From<serde_json::Value> for LocalePreference {
     fn from(value: serde_json::Value) -> Self {
-        Locale::ALL.into_iter().find(|locale| value == locale.tag()).map_or(Self::System, Self::Fixed)
+        Self::or_system(value)
     }
 }
 
@@ -56,20 +58,18 @@ impl From<LocalePreference> for &'static str {
     }
 }
 
-/// A system tag whose primary language is Chinese shows Simplified Chinese.
-/// Every other tag, including an empty one, shows English.
-pub fn resolve(preference: LocalePreference, system_locale: &str) -> Locale {
+pub fn resolve(preference: LocalePreference, system_locale: Option<&str>) -> Locale {
     match preference {
         LocalePreference::Fixed(locale) => locale,
         LocalePreference::System => {
-            let language = system_locale.split(['-', '_', '.', '@']).next().unwrap_or_default();
+            let tag = system_locale.unwrap_or("");
+            let language = tag.split(['-', '_', '.', '@']).next().unwrap_or_default();
             if language.eq_ignore_ascii_case("zh") { Locale::ZhCn } else { Locale::En }
         }
     }
 }
 
-/// The OS UI language tag, or an empty string when it is unknown.
-pub fn system_locale() -> String {
+pub fn system_locale() -> Option<String> {
     #[cfg(windows)]
     {
         windows_ui_language()
@@ -85,12 +85,12 @@ pub fn system_locale() -> String {
         let env = env.or_else(|| {
             objc2_foundation::NSLocale::preferredLanguages().firstObject().map(|tag| tag.to_string())
         });
-        env.unwrap_or_default()
+        env
     }
 }
 
 #[cfg(windows)]
-fn windows_ui_language() -> String {
+fn windows_ui_language() -> Option<String> {
     use windows_sys::Win32::Globalization::{GetUserDefaultUILanguage, LCIDToLocaleName};
 
     const LOCALE_NAME_MAX_LENGTH: usize = 85;
@@ -100,10 +100,12 @@ fn windows_ui_language() -> String {
         LCIDToLocaleName(u32::from(GetUserDefaultUILanguage()), name.as_mut_ptr(), name.len() as i32, 0)
     };
     // `written` counts the terminating NUL and is 0 on failure.
-    String::from_utf16_lossy(&name[..(written - 1).max(0) as usize])
+    if written <= 1 {
+        return None;
+    }
+    Some(String::from_utf16_lossy(&name[..(written - 1) as usize]))
 }
 
-/// The strings the backend shows. Loading fails when the catalog lacks one.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Messages {
@@ -128,8 +130,6 @@ pub fn messages(locale: Locale) -> &'static Messages {
 }
 
 impl Messages {
-    /// "kind · feel" for a bundled pack. A pack dropped into `sounds/` keeps
-    /// its own description.
     pub fn pack_line<'a>(&'a self, pack: &'a PackInfo) -> Option<&'a str> {
         self.others.get(&format!("pack.{}", pack.id)).or(pack.description.as_ref()).map(String::as_str)
     }
@@ -144,21 +144,21 @@ mod tests {
     #[test]
     fn chinese_system_tags_resolve_to_simplified_chinese() {
         for tag in ["zh", "zh_CN", "zh-Hans", "zh_CN.UTF-8", "zh-TW"] {
-            assert_eq!(resolve(LocalePreference::System, tag), Locale::ZhCn, "{tag}");
+            assert_eq!(resolve(LocalePreference::System, Some(tag)), Locale::ZhCn, "{tag}");
         }
     }
 
     #[test]
     fn other_system_tags_resolve_to_english() {
-        for tag in ["en-US", "fr", "", "C", "zu"] {
+        for tag in [Some("en-US"), Some("fr"), Some(""), Some("C"), Some("zu"), None] {
             assert_eq!(resolve(LocalePreference::System, tag), Locale::En, "{tag:?}");
         }
     }
 
     #[test]
     fn a_fixed_preference_ignores_the_system() {
-        assert_eq!(resolve(LocalePreference::Fixed(Locale::En), "zh_CN"), Locale::En);
-        assert_eq!(resolve(LocalePreference::Fixed(Locale::ZhCn), "en-US"), Locale::ZhCn);
+        assert_eq!(resolve(LocalePreference::Fixed(Locale::En), Some("zh_CN")), Locale::En);
+        assert_eq!(resolve(LocalePreference::Fixed(Locale::ZhCn), Some("en-US")), Locale::ZhCn);
     }
 
     #[test]

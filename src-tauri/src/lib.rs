@@ -42,7 +42,6 @@ struct Tray {
     icon: TrayIcon<Wry>,
     pause: MenuItem<Wry>,
     pack_menu: Submenu<Wry>,
-    /// In the same order as `AppState::packs`.
     pack_items: Vec<CheckMenuItem<Wry>>,
     open: MenuItem<Wry>,
     quit: MenuItem<Wry>,
@@ -53,7 +52,7 @@ struct AppState {
     packs: Vec<Arc<Soundpack>>,
     settings: Mutex<Settings>,
     settings_file: SettingsFile,
-    system_locale: String,
+    system_locale: Option<String>,
     input: Mutex<Input>,
     autostart: Mutex<bool>,
     tray: Tray,
@@ -89,7 +88,7 @@ impl AppState {
             autostart: *self.autostart.lock().unwrap(),
             pack: self.pack(&settings.pack).info.clone(),
             packs: self.packs.iter().map(|p| p.info.clone()).collect(),
-            locale: i18n::resolve(settings.locale, &self.system_locale),
+            locale: i18n::resolve(settings.locale, self.system_locale.as_deref()),
             locale_preference: settings.locale,
             stats: engine.stats,
             voices_played: engine.voices_played,
@@ -97,7 +96,7 @@ impl AppState {
     }
 
     fn locale(&self) -> Locale {
-        i18n::resolve(self.settings.lock().unwrap().locale, &self.system_locale)
+        i18n::resolve(self.settings.lock().unwrap().locale, self.system_locale.as_deref())
     }
 
     fn relabel_tray(&self) {
@@ -108,7 +107,10 @@ impl AppState {
         let _ = tray.icon.set_tooltip(Some(&text.tray_tooltip));
         let _ = tray.pause.set_text(pause_label(locale, paused));
         let _ = tray.pack_menu.set_text(&text.tone);
-        for (item, pack) in tray.pack_items.iter().zip(&self.packs) {
+        for item in &tray.pack_items {
+            let menu_id = item.id();
+            let Some(id) = menu_id.as_ref().strip_prefix(PACK_MENU_PREFIX) else { continue };
+            let Some(pack) = self.packs.iter().find(|pack| pack.info.id == id) else { continue };
             let _ = item.set_text(pack_label(locale, &pack.info));
         }
         let _ = tray.open.set_text(&text.open_app_settings);
@@ -312,7 +314,6 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let settings = settings_file.load();
     let pack = packs.iter().find(|p| p.info.id == settings.pack).unwrap_or(&packs[0]);
     let engine = engine::spawn(Arc::clone(pack), settings.volume, settings.paused);
-    // Labels are left empty here and set by `relabel_tray`.
     let pack_items = packs
         .iter()
         .map(|p| CheckMenuItem::with_id(app, pack_menu_id(&p.info.id), "", true, p.info.id == pack.info.id, None::<&str>))

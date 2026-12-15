@@ -289,7 +289,6 @@ function InputNotice({
   }
 }
 
-/** The switch type, the part of the pack line before " · ". */
 function kind(locale: Locale, pack: PackInfo): string | null {
   const [type, ...rest] = (packLine(locale, pack) ?? "").split(" · ");
   return rest.length ? type : null;
