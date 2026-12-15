@@ -139,7 +139,7 @@ sounds          内置音色包，每个子目录一个，启动时全部加载
 scripts         音色包导入和切片脚本
 ```
 
-整条链路是：系统按键事件 → `boardbeat-input` 归一成物理键的按下、松开、对账释放和重置 → 音频线程里的 `KeyTracker` 决定哪些事件出声 → `VoicePicker` 选录音并计算增益、音高和声像 → `render` 生成这次的声音 → rodio 混音输出（macOS 用 CoreAudio，Windows 用 WASAPI）。输入回调只往通道里推一个事件，不碰音频设备。
+整条链路是：系统按键事件 → `boardbeat-input` 归一成物理键的按下、松开、对账释放和重置 → 音频线程里的 `KeyTracker` 决定哪些事件出声 → `VoicePicker` 选录音并计算增益、音高和声像 → `render` 生成这次的声音 → 乘上滑块音量后再加 3 dB，单次击键的峰值被软限制在 −1.5 dBFS 以下 → rodio 混音输出（macOS 用 CoreAudio，Windows 用 WASAPI）。输入回调只往通道里推一个事件，不碰音频设备。音色包之间的 −32 LUFS 对齐是在这 3 dB 之前量的，滑块和这级增益不改变音色之间的相对响度。
 
 平台相关的部分只有 `crates/input`。每个平台分成两层：纯解码（`mac_keys.rs`、`win_keys.rs`），在任何系统上都能跑单元测试；系统调用（`macos.rs`、`windows.rs`），只在对应平台编译。
 

@@ -109,6 +109,33 @@ pub fn render(voice: &Voice, pack: &Soundpack) -> (u32, Vec<f32>) {
     (sample.sample_rate, out)
 }
 
+/// Gain applied after the linear volume control. The leveled samples sit near
+/// −32 LUFS so packs match; this makes playback louder without moving that target.
+pub const OUTPUT_GAIN_DB: f32 = 3.0;
+
+/// Per-voice sample-peak ceiling after `OUTPUT_GAIN_DB` (−1.5 dBFS).
+const PEAK_CEILING: f32 = 0.84139514;
+
+/// Multiplies a rendered voice by [`OUTPUT_GAIN_DB`], then bends anything above
+/// half the ceiling toward the ceiling so a transient cannot reach full scale.
+/// The bend is linear through the knee, so the body of a click is a plain gain change.
+pub fn apply_output_gain(frames: &mut [f32]) {
+    let makeup = 10_f32.powf(OUTPUT_GAIN_DB / 20.0);
+    let knee = PEAK_CEILING * 0.5;
+    let span = PEAK_CEILING - knee;
+    for sample in frames {
+        let scaled = *sample * makeup;
+        let magnitude = scaled.abs();
+        if magnitude <= knee {
+            *sample = scaled;
+            continue;
+        }
+        let over = magnitude - knee;
+        let shaped = knee + span * (1.0 - (-over / span).exp());
+        *sample = shaped.copysign(scaled);
+    }
+}
+
 /// SplitMix64: tiny, seedable, good enough for picking takes.
 #[derive(Debug)]
 struct Rng(u64);
@@ -216,5 +243,19 @@ mod tests {
         let normal = render(&Voice { sample: 0, gain: 1.0, rate: 1.0, pan: 0.0 }, &pack).1;
         let fast = render(&Voice { sample: 0, gain: 1.0, rate: 1.25, pan: 0.0 }, &pack).1;
         assert_eq!(fast.len(), normal.len() * 4 / 5);
+    }
+
+    #[test]
+    fn output_gain_raises_the_body_and_holds_the_ceiling() {
+        let makeup = 10_f32.powf(OUTPUT_GAIN_DB / 20.0);
+        let mut quiet = [0.05, -0.05];
+        apply_output_gain(&mut quiet);
+        assert!((quiet[0] - 0.05 * makeup).abs() < 1e-5, "{}", quiet[0]);
+        assert!((quiet[1] + 0.05 * makeup).abs() < 1e-5, "{}", quiet[1]);
+
+        let mut hot = [0.9, -0.9];
+        apply_output_gain(&mut hot);
+        assert!(hot[0] > PEAK_CEILING * 0.5 && hot[0] <= PEAK_CEILING, "{}", hot[0]);
+        assert!(hot[1] < -PEAK_CEILING * 0.5 && hot[1] >= -PEAK_CEILING, "{}", hot[1]);
     }
 }
