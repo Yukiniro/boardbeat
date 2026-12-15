@@ -43,6 +43,12 @@ jobs:
           npm ci
           npm run build
 
+      - name: frontend lint and format (ubuntu only)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          npm run lint
+          npm run format:check
+
       - name: test
         run: cargo test --workspace
 

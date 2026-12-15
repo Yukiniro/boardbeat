@@ -1,41 +1,57 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
-const packs = ["blue", "black", "brown", "red"].map((name) => require(`../sounds/mx-${name}/pack.json`));
+const packs = ["blue", "black", "brown", "red"].map((name) =>
+  require(`../sounds/mx-${name}/pack.json`),
+);
 
 async function check(browser, platform, width, height) {
   const page = await browser.newPage({ viewport: { width, height } });
-  await page.addInitScript(({ platform, packs }) => {
-    const status = {
-      platform, packs, pack: packs[0], paused: false, volume: 0.6, autostart: false,
-      input: { state: "running" }, audio: { state: "ready" },
-    };
-    window.previews = [];
-    window.setInputState = (state) => { status.input = { state }; };
-    window.__TAURI_INTERNALS__ = {
-      async invoke(cmd, args) {
-        if (cmd === "reveal_running_app") {
-          window.revealed = true;
-          return;
-        }
-        if (cmd === "preview") {
-          window.previews.push(args);
-          return;
-        }
-        if (cmd === "set_pack") status.pack = packs.find((p) => p.id === args.id);
-        if (cmd === "set_volume") status.volume = args.volume;
-        if (cmd === "set_paused") status.paused = args.paused;
-        return structuredClone(status);
-      },
-    };
-  }, { platform, packs });
+  await page.addInitScript(
+    ({ platform, packs }) => {
+      const status = {
+        platform,
+        packs,
+        pack: packs[0],
+        paused: false,
+        volume: 0.6,
+        autostart: false,
+        input: { state: "running" },
+        audio: { state: "ready" },
+      };
+      window.previews = [];
+      window.setInputState = (state) => {
+        status.input = { state };
+      };
+      window.__TAURI_INTERNALS__ = {
+        async invoke(cmd, args) {
+          if (cmd === "reveal_running_app") {
+            window.revealed = true;
+            return;
+          }
+          if (cmd === "preview") {
+            window.previews.push(args);
+            return;
+          }
+          if (cmd === "set_pack") status.pack = packs.find((p) => p.id === args.id);
+          if (cmd === "set_volume") status.volume = args.volume;
+          if (cmd === "set_paused") status.paused = args.paused;
+          return structuredClone(status);
+        },
+      };
+    },
+    { platform, packs },
+  );
   await page.goto("http://127.0.0.1:5391");
   const board = page.getByRole("toolbar", { name: "键盘试听" });
   const key = (code) => board.getByRole("button", { name: code, exact: true });
   const calls = () => page.evaluate(() => window.previews.splice(0));
-  const pressed = (code) => key(code).locator("span").evaluate((el) => {
-    const style = getComputedStyle(el);
-    return style.backgroundImage === "none" && style.backgroundColor !== "rgba(0, 0, 0, 0)";
-  });
+  const pressed = (code) =>
+    key(code)
+      .locator("span")
+      .evaluate((el) => {
+        const style = getComputedStyle(el);
+        return style.backgroundImage === "none" && style.backgroundColor !== "rgba(0, 0, 0, 0)";
+      });
   await board.waitFor();
   await page.evaluate(() => document.fonts.ready);
   assert.equal(await page.locator("footer").count(), 0);
@@ -44,7 +60,10 @@ async function check(browser, platform, width, height) {
   const slider = page.getByRole("slider", { name: "音量" });
   const toggle = await sound.boundingBox();
   const volume = await slider.boundingBox();
-  assert.equal(toggle.x, (await page.getByRole("switch", { name: "开机自动启动" }).boundingBox()).x);
+  assert.equal(
+    toggle.x,
+    (await page.getByRole("switch", { name: "开机自动启动" }).boundingBox()).x,
+  );
   assert(toggle.x > volume.x + volume.width);
   assert(Math.abs(toggle.y + toggle.height / 2 - volume.y - volume.height / 2) < 1);
   assert.equal(await page.getByText("BoardBeat", { exact: true }).count(), 0);
@@ -52,12 +71,20 @@ async function check(browser, platform, width, height) {
   assert(bounds.x >= 0 && bounds.x + bounds.width <= width && bounds.y + bounds.height <= height);
   assert.equal(await key("MetaLeft").innerText(), platform === "macos" ? "⌘" : "Win");
   const caps = board.getByRole("button");
-  const positions = () => caps.evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect().toJSON()));
+  const positions = () =>
+    caps.evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect().toJSON()));
   const before = await positions();
-  assert(await caps.evaluateAll((buttons) => buttons.every((b) => {
-    const { x, y, width, height } = b.getBoundingClientRect();
-    return document.elementFromPoint(x + width / 2, y + height / 2) === b && b.firstChild.scrollWidth <= b.clientWidth;
-  })));
+  assert(
+    await caps.evaluateAll((buttons) =>
+      buttons.every((b) => {
+        const { x, y, width, height } = b.getBoundingClientRect();
+        return (
+          document.elementFromPoint(x + width / 2, y + height / 2) === b &&
+          b.firstChild.scrollWidth <= b.clientWidth
+        );
+      }),
+    ),
+  );
 
   const kb = page.keyboard;
   const designs = page.getByRole("radiogroup", { name: "键盘外观" });
@@ -75,7 +102,11 @@ async function check(browser, platform, width, height) {
     assert(await designs.getByRole("radio", { name }).isChecked());
     assert(await pressed("KeyA"));
     assert.deepEqual(await positions(), before);
-    finishes.add(await key("KeyS").locator("span").evaluate((el) => getComputedStyle(el).backgroundImage));
+    finishes.add(
+      await key("KeyS")
+        .locator("span")
+        .evaluate((el) => getComputedStyle(el).backgroundImage),
+    );
   }
   assert.equal(finishes.size, 2);
   await kb.up("a");
@@ -90,10 +121,10 @@ async function check(browser, platform, width, height) {
   await key("Escape").focus();
   for (const code of ["MetaLeft", "ShiftRight", "a", "a"]) await kb.down(code);
   for (const code of ["MetaLeft", "ShiftRight", "KeyA"]) assert(await pressed(code));
-  assert(!await pressed("ShiftLeft"));
+  assert(!(await pressed("ShiftLeft")));
   assert.deepEqual(await positions(), before);
   await kb.up("a");
-  assert(!await pressed("KeyA") && await pressed("ShiftRight"));
+  assert(!(await pressed("KeyA")) && (await pressed("ShiftRight")));
   await kb.up("ShiftRight");
   await kb.up("MetaLeft");
   for (let i = 0; i < 5; i++) {
@@ -108,8 +139,11 @@ async function check(browser, platform, width, height) {
   assert(await pressed("KeyA"));
   await page.mouse.move(5, 5);
   await page.mouse.up();
-  assert(!await pressed("KeyA"));
-  assert.deepEqual(await calls(), [{ key: "KeyA", edge: "down" }, { key: "KeyA", edge: "up" }]);
+  assert(!(await pressed("KeyA")));
+  assert.deepEqual(await calls(), [
+    { key: "KeyA", edge: "down" },
+    { key: "KeyA", edge: "up" },
+  ]);
 
   await key("KeyL").hover();
   await page.mouse.down();
@@ -117,13 +151,16 @@ async function check(browser, platform, width, height) {
   await page.mouse.up();
   assert(await pressed("KeyL"));
   await kb.up("l");
-  assert(!await pressed("KeyL"));
-  assert.deepEqual(await calls(), [{ key: "KeyL", edge: "down" }, { key: "KeyL", edge: "up" }]);
+  assert(!(await pressed("KeyL")));
+  assert.deepEqual(await calls(), [
+    { key: "KeyL", edge: "down" },
+    { key: "KeyL", edge: "up" },
+  ]);
 
   await kb.down("s");
   await kb.down("d");
   await page.evaluate(() => window.dispatchEvent(new Event("blur")));
-  assert(!await pressed("KeyS") && !await pressed("KeyD"));
+  assert(!(await pressed("KeyS")) && !(await pressed("KeyD")));
   await kb.up("s");
   await kb.up("d");
   if (platform === "macos" && width === 440) {
@@ -132,7 +169,7 @@ async function check(browser, platform, width, height) {
     // Simulate the missing keyup WebKit can produce under Command.
     await kb.down("s");
     await kb.up("MetaLeft");
-    assert(await pressed("KeyA") && !await pressed("KeyS"));
+    assert((await pressed("KeyA")) && !(await pressed("KeyS")));
     await kb.up("s");
     await kb.up("a");
     await kb.down("j");
@@ -140,19 +177,24 @@ async function check(browser, platform, width, height) {
     await page.waitForTimeout(3000);
     assert(await pressed("KeyJ"));
     await kb.up("j");
-    assert(!await pressed("KeyJ"));
+    assert(!(await pressed("KeyJ")));
   }
   await key("Escape").focus();
   await kb.press("ArrowRight");
   assert(await key("F1").evaluate((el) => el === document.activeElement));
   await kb.press("Enter");
   await kb.press("Tab");
-  assert(!await board.evaluate((el) => el.contains(document.activeElement)));
+  assert(!(await board.evaluate((el) => el.contains(document.activeElement))));
   await key("F1").focus();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await kb.down("Space");
   assert(await pressed("Space"));
-  assert.equal(await key("Space").locator("span").evaluate((el) => getComputedStyle(el).transform), "none");
+  assert.equal(
+    await key("Space")
+      .locator("span")
+      .evaluate((el) => getComputedStyle(el).transform),
+    "none",
+  );
   await kb.up("Space");
   assert.deepEqual(await calls(), []);
   await page.getByText("MX Red", { exact: true }).click();
@@ -165,7 +207,9 @@ async function check(browser, platform, width, height) {
   assert.deepEqual(await board.boundingBox(), bounds);
   await key("KeyL").click();
   assert.deepEqual(await calls(), [
-    { key: "KeyG", edge: "tap" }, { key: "KeyL", edge: "down" }, { key: "KeyL", edge: "up" },
+    { key: "KeyG", edge: "tap" },
+    { key: "KeyL", edge: "down" },
+    { key: "KeyL", edge: "up" },
   ]);
   await sound.click();
   await slider.waitFor();

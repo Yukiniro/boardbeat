@@ -21,16 +21,62 @@ const letters = (row: string) => [...row].map<Cap>((letter) => ["Key" + letter, 
 
 function layout(mac: boolean): Cap[][] {
   const modifiers: Cap[] = mac
-    ? [["Fn", "fn"], ["ControlLeft", "⌃"], ["AltLeft", "⌥"], ["MetaLeft", "⌘", 1.25],
-       ["Space", "", 4.5], ["MetaRight", "⌘", 1.25], ["AltRight", "⌥"], ["ControlRight", "⌃"]]
-    : [["ControlLeft", "Ctrl", 1.25], ["MetaLeft", "Win", 1.25], ["AltLeft", "Alt", 1.25],
-       ["Space", "", 5], ["AltRight", "Alt"], ["MetaRight", "Win"], ["ControlRight", "Ctrl", 1.25]];
+    ? [
+        ["Fn", "fn"],
+        ["ControlLeft", "⌃"],
+        ["AltLeft", "⌥"],
+        ["MetaLeft", "⌘", 1.25],
+        ["Space", "", 4.5],
+        ["MetaRight", "⌘", 1.25],
+        ["AltRight", "⌥"],
+        ["ControlRight", "⌃"],
+      ]
+    : [
+        ["ControlLeft", "Ctrl", 1.25],
+        ["MetaLeft", "Win", 1.25],
+        ["AltLeft", "Alt", 1.25],
+        ["Space", "", 5],
+        ["AltRight", "Alt"],
+        ["MetaRight", "Win"],
+        ["ControlRight", "Ctrl", 1.25],
+      ];
   return [
-    [["Escape", "Esc", 1.5], ...Array.from({ length: 12 }, (_, i): Cap => [`F${i + 1}`, `F${i + 1}`]), ["Delete", "Del", 1.5]],
-    [["Backquote", "`"], ...[..."1234567890"].map<Cap>((n) => ["Digit" + n, n]), ["Minus", "-"], ["Equal", "="], ["Backspace", "⌫", 2]],
-    [["Tab", "Tab", 1.5], ...letters("QWERTYUIOP"), ["BracketLeft", "["], ["BracketRight", "]"], ["Backslash", "\\", 1.5]],
-    [["CapsLock", "⇪", 1.75], ...letters("ASDFGHJKL"), ["Semicolon", ";"], ["Quote", "'"], ["Enter", mac ? "↩" : "Enter", 2.25]],
-    [["ShiftLeft", "Shift", 2], ...letters("ZXCVBNM"), ["Comma", ","], ["Period", "."], ["Slash", "/"], ["ShiftRight", "⇧"], ["ArrowUp", "↑"], ["End", "End"]],
+    [
+      ["Escape", "Esc", 1.5],
+      ...Array.from({ length: 12 }, (_, i): Cap => [`F${i + 1}`, `F${i + 1}`]),
+      ["Delete", "Del", 1.5],
+    ],
+    [
+      ["Backquote", "`"],
+      ...[..."1234567890"].map<Cap>((n) => ["Digit" + n, n]),
+      ["Minus", "-"],
+      ["Equal", "="],
+      ["Backspace", "⌫", 2],
+    ],
+    [
+      ["Tab", "Tab", 1.5],
+      ...letters("QWERTYUIOP"),
+      ["BracketLeft", "["],
+      ["BracketRight", "]"],
+      ["Backslash", "\\", 1.5],
+    ],
+    [
+      ["CapsLock", "⇪", 1.75],
+      ...letters("ASDFGHJKL"),
+      ["Semicolon", ";"],
+      ["Quote", "'"],
+      ["Enter", mac ? "↩" : "Enter", 2.25],
+    ],
+    [
+      ["ShiftLeft", "Shift", 2],
+      ...letters("ZXCVBNM"),
+      ["Comma", ","],
+      ["Period", "."],
+      ["Slash", "/"],
+      ["ShiftRight", "⇧"],
+      ["ArrowUp", "↑"],
+      ["End", "End"],
+    ],
     [...modifiers, ["ArrowLeft", "←"], ["ArrowDown", "↓"], ["ArrowRight", "→"]],
   ];
 }

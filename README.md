@@ -65,7 +65,7 @@ npm run tauri build
 
 仓库里有两个 GitHub Actions 工作流：
 
-- `ci`：每次推送和 PR 都在 Ubuntu、macOS、Windows 上跑前端构建、`cargo test --workspace` 和 `cargo clippy -D warnings`。
+- `ci`：每次推送和 PR 都在 Ubuntu、macOS、Windows 上跑前端构建、`cargo test --workspace` 和 `cargo clippy -D warnings`，并在 Ubuntu 上跑前端的 `npm run lint` 和 `npm run format:check`。
 - `build`：推送到 `main` 时构建 macOS（Apple 芯片和 Intel）的 `.dmg` 和 Windows 的 NSIS 安装程序，在该次运行页面的 Artifacts 里下载。也可以在 Actions 页面手动运行。
 
 发布新版本时，先把 `src-tauri/tauri.conf.json` 和 `package.json` 里的版本号改好，再推一个 `v` 开头的标签：
@@ -85,6 +85,14 @@ CI 的 macOS 包使用临时签名，更新后可能需要[重新授权输入监
 cargo test --workspace                                      # 状态机、键位、音色包、选样、macOS 和 Windows 的按键解码
 cargo run -p boardbeat-core --example render                 # 离线模拟一段打字，混音到 out/typing.wav 并报告峰值和削波
 cargo run -p boardbeat-input --example listen                # 在真机上逐行打印收到的按键事件，排查某个键不出声时用
+```
+
+前端用 [oxlint](https://oxc.rs/docs/guide/usage/linter) 做代码检查，用 [oxfmt](https://oxc.rs/docs/guide/usage/formatter) 做格式化，配置在 `.oxlintrc.json` 和 `.oxfmtrc.json`。shadcn 生成的 `src/components/ui/` 不参与检查和格式化。
+
+```bash
+npm run lint            # 有警告也算失败
+npm run format          # 就地格式化
+npm run format:check    # 只检查，CI 用这个
 ```
 
 在其他系统上对某个平台的代码做类型检查：

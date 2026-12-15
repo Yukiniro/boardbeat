@@ -49,7 +49,9 @@ export default function App() {
             <>
               <ShieldAlertIcon className="size-6" />
               <p className="text-sm font-medium text-foreground">无法连接到 BoardBeat 后台</p>
-              <p className="max-w-64 text-xs">请从 BoardBeat 应用中打开这个窗口。详细信息：{error}</p>
+              <p className="max-w-64 text-xs">
+                请从 BoardBeat 应用中打开这个窗口。详细信息：{error}
+              </p>
             </>
           ) : (
             <>
@@ -69,7 +71,9 @@ export default function App() {
   return (
     <Shell>
       <header className="flex items-center gap-3 text-sm font-medium">
-        <label htmlFor="sound-enabled" className="shrink-0">音效</label>
+        <label htmlFor="sound-enabled" className="shrink-0">
+          音效
+        </label>
         {enabled && (
           <>
             <Slider
@@ -148,7 +152,9 @@ export default function App() {
             >
               <RadioGroupItem value={pack.id} />
               <span className="text-sm font-medium">{pack.name}</span>
-              <span className="ml-auto text-xs text-muted-foreground">{pack.description?.split(" · ", 1)[0]}</span>
+              <span className="ml-auto text-xs text-muted-foreground">
+                {pack.description?.split(" · ", 1)[0]}
+              </span>
             </label>
           ))}
         </RadioGroup>
@@ -158,7 +164,11 @@ export default function App() {
 
       <section className="space-y-3">
         <Keyboard platform={status.platform} live={listening && enabled} onError={setError} />
-        {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+        {error && (
+          <p role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        )}
       </section>
     </Shell>
   );
@@ -172,7 +182,13 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function InputNotice({ status, onAction }: { status: Status; onAction: (a: () => Promise<Status | void>) => void }) {
+function InputNotice({
+  status,
+  onAction,
+}: {
+  status: Status;
+  onAction: (a: () => Promise<Status | void>) => void;
+}) {
   switch (status.input.state) {
     case "running":
       return null;
@@ -187,19 +203,32 @@ function InputNotice({ status, onAction }: { status: Status; onAction: (a: () =>
               <Button size="sm" onClick={() => onAction(boardbeat.requestPermission)}>
                 请求权限
               </Button>
-              <Button size="sm" variant="outline" onClick={() => onAction(boardbeat.openInputSettings)}>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => onAction(boardbeat.openInputSettings)}
+              >
                 打开系统设置
               </Button>
             </div>
             <p className="text-xs">
               如果开关已打开，请先
-              <button type="button" className="underline underline-offset-2" onClick={() => onAction(boardbeat.restart)}>
+              <button
+                type="button"
+                className="underline underline-offset-2"
+                onClick={() => onAction(boardbeat.restart)}
+              >
                 重新启动 BoardBeat
               </button>
               。仍无效时，请在「输入监控」中移除旧条目，再添加
-              <button type="button" className="underline underline-offset-2" onClick={() => onAction(boardbeat.revealApp)}>
+              <button
+                type="button"
+                className="underline underline-offset-2"
+                onClick={() => onAction(boardbeat.revealApp)}
+              >
                 当前运行的应用
-              </button>。
+              </button>
+              。
             </p>
           </AlertDescription>
         </Alert>
@@ -209,7 +238,9 @@ function InputNotice({ status, onAction }: { status: Status; onAction: (a: () =>
         <Alert>
           <KeyboardIcon />
           <AlertTitle>目前只支持 macOS 和 Windows</AlertTitle>
-          <AlertDescription>当前系统还不能监听其他应用中的按键。试听和音量设置仍然可以使用。</AlertDescription>
+          <AlertDescription>
+            当前系统还不能监听其他应用中的按键。试听和音量设置仍然可以使用。
+          </AlertDescription>
         </Alert>
       );
     case "failed":
