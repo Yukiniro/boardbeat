@@ -177,21 +177,22 @@ export default function App() {
           {status.packs.map((pack) => (
             <label
               key={pack.id}
+              title={[pack.name, kind(pack)].filter(Boolean).join(" · ")}
               className={cn(
-                "flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 transition-colors hover:bg-muted/50",
+                "flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 transition-colors hover:bg-muted/50",
                 pack.id === status.pack.id && "border-primary bg-muted/60",
               )}
             >
               <RadioGroupItem value={pack.id} />
-              <span className="text-sm font-medium">{pack.name}</span>
-              <span className="ml-auto text-xs text-muted-foreground">{describe(pack).kind}</span>
+              <span className="min-w-0 truncate text-sm font-medium">{pack.name}</span>
+              {/* A type that does not fit beside the name wraps onto a clipped second line. */}
+              <span className="flex h-4 min-w-0 flex-1 basis-0 flex-wrap justify-end overflow-hidden text-xs text-muted-foreground">
+                <span className="h-4 w-0" />
+                <span className="whitespace-nowrap">{kind(pack)}</span>
+              </span>
             </label>
           ))}
         </RadioGroup>
-        <p className="text-xs text-muted-foreground">
-          {describe(status.pack).feel}
-          {describe(status.pack).feel && " · "}录音 {status.pack.author} · CC0
-        </p>
       </section>
 
       <Separator />
@@ -316,7 +317,7 @@ function InputNotice({ status, onAction }: { status: Status; onAction: (a: () =>
 }
 
 /** Pack descriptions read "青轴 · 清脆的咔嗒声": the switch type, then how it sounds. */
-function describe(pack: PackInfo): { kind: string | null; feel: string | null } {
+function kind(pack: PackInfo): string | null {
   const [kind, ...rest] = (pack.description ?? "").split(" · ");
-  return rest.length ? { kind, feel: rest.join(" · ") } : { kind: null, feel: kind || null };
+  return rest.length ? kind : null;
 }
