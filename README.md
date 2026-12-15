@@ -64,19 +64,31 @@ pnpm run build:app
 
 ## 持续集成与发布
 
-仓库里有两个 GitHub Actions 工作流：
+仓库里有三个 GitHub Actions 工作流。
 
-- `ci`：每次推送和 PR 都在 Ubuntu、macOS、Windows 上跑前端构建、`cargo test --workspace` 和 `cargo clippy -D warnings`，并在 Ubuntu 上跑前端的 `pnpm run lint` 和 `pnpm run format:check`。
-- `build`：推送到 `main` 时构建 macOS（Apple 芯片和 Intel）的 `.dmg` 和 Windows 的 NSIS 安装程序，在该次运行页面的 Artifacts 里下载。也可以在 Actions 页面手动运行。
+- `ci`：Ubuntu、macOS、Windows 都先做 `pnpm exec tsc`，再对 `boardbeat-core` 和 `boardbeat-input` 跑 `cargo test` 和 `cargo clippy -D warnings`。三个系统都不编译 `src-tauri`，安装包仍由 `build` 打。Ubuntu 上另外跑 `pnpm run lint`、`pnpm run format:check`、`pnpm run version:check` 和 `pnpm run test:release`。
+- `build`：推送到 `main` 时构建 macOS（Apple 芯片和 Intel）的 `.dmg` 和 Windows 的 NSIS 安装程序，在该次运行的 Artifacts 里下载。也可以在 Actions 页面手动运行。推送 `v` 开头的标签时，`build` 创建一个草稿 Release 并附上这三个安装包。
+- `release`：只在 Actions 页面手动运行。它在 `main` 上执行 `pnpm release`。推送到 `main` 不会发布。
 
-发布新版本时，先把 `src-tauri/tauri.conf.json` 和 `package.json` 里的版本号改好，再推一个 `v` 开头的标签：
+用户能感知的改动先记一笔 changeset，和代码一起合并到 `main`。几笔说明可以留在 `.changeset/` 里，版本号不变，也不会打标签。
 
 ```bash
-git tag v0.2.0
-git push github v0.2.0
+pnpm changeset
 ```
 
-`build` 会为这个标签创建一个草稿 Release 并附上三个安装包，在 GitHub 上检查后手动发布。
+选择 `patch`、`minor` 或 `major`，写一句说明。重构、CI 和测试不写 changeset。
+
+要发布时，在干净的、已与 `origin/main` 对齐的 `main` 上运行：
+
+```bash
+pnpm release
+```
+
+这条命令消费当时全部待发布说明，按其中最高的一级升一个版本，写入 `CHANGELOG.md`，把同一个号同步到 `Cargo.toml`、`Cargo.lock` 和 `src-tauri/tauri.conf.json`，提交并推送 `chore(release): vX.Y.Z`，再推送标签 `vX.Y.Z`。`build` 用该版本的 changelog 条目和安装说明填写草稿 Release。在 GitHub 上检查安装包，再手动发布草稿。
+
+没有待发布说明时，`pnpm release` 不会升版本，也不会给当前的 `0.1.0` 打标签。不要手改那几处版本号。`pnpm run version:check` 在它们不一致时失败。
+
+`package.json` 是 `"private": true`。这个流程不把包发到 npm。
 
 CI 的 macOS 包使用临时签名，更新后可能需要[重新授权输入监控](#macos-的输入监控权限)。
 

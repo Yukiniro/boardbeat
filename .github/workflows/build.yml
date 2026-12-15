@@ -51,6 +51,17 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - name: release notes
+        id: notes
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          delimiter="RELEASE_NOTES_EOF_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
+          {
+            echo "body<<${delimiter}"
+            node scripts/release-notes.mjs "$version"
+            echo "${delimiter}"
+          } >> "$GITHUB_OUTPUT"
+
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -58,7 +69,7 @@ jobs:
           args: --target ${{ matrix.target }}
           tagName: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
           releaseName: BoardBeat ${{ github.ref_name }}
-          releaseBody: 下载对应系统的安装包。macOS 首次打开请在 Finder 中右键点击应用并选择"打开"；Windows 如遇 SmartScreen 提示，点"更多信息 → 仍要运行"。
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
 
       - uses: actions/upload-artifact@v7
