@@ -189,12 +189,14 @@ version = "0.1.0"
 dependencies = [
  "boardbeat-core",
  "boardbeat-input",
+ "objc2-foundation",
  "rodio",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-autostart",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
