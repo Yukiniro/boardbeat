@@ -13,7 +13,7 @@ use serde::Serialize;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::path::BaseDirectory;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, State, WindowEvent, Wry};
+use tauri::{AppHandle, LogicalSize, Manager, RunEvent, State, WindowEvent, Wry};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 use engine::{AudioStatus, Command, EngineHandle, PreviewEdge};
@@ -54,6 +54,7 @@ struct AppState {
     packs: Vec<Arc<Soundpack>>,
     settings: Mutex<Settings>,
     settings_file: SettingsFile,
+    pending_size: Mutex<Option<LogicalSize<u32>>>,
     system_locale: Option<String>,
     input: Mutex<Input>,
     autostart: Mutex<bool>,
@@ -128,6 +129,13 @@ impl AppState {
         change(&mut settings);
         self.settings_file.save(&settings);
         settings.clone()
+    }
+
+    // Keep resize events in memory while dragging. Flush on blur, hide or quit.
+    fn save_window_size(&self) {
+        if let Some(size) = self.pending_size.lock().unwrap().take() {
+            self.update_settings(|settings| settings.window_size = Some(size));
+        }
     }
 
     /// The pack with this id, or the first pack when the id is unknown
@@ -313,6 +321,24 @@ fn show_settings(app: &AppHandle) {
     }
 }
 
+fn restore_window_size(window: &tauri::WebviewWindow, saved: Option<LogicalSize<u32>>) -> tauri::Result<()> {
+    let scale = window.scale_factor()?;
+    let inner = window.inner_size()?;
+    let current = inner.to_logical::<u32>(scale);
+    let mut size = saved.filter(|s| s.width > 0 && s.height > 0).unwrap_or(current);
+    // The saved content size excludes the window frame and title bar.
+    if let Some(monitor) = window.current_monitor()?.or(window.primary_monitor()?) {
+        let work = monitor.work_area().size.to_logical::<u32>(monitor.scale_factor());
+        let outer = window.outer_size()?.to_logical::<u32>(scale);
+        size.width = size.width.min(work.width.saturating_sub(outer.width.saturating_sub(current.width)));
+        size.height = size.height.min(work.height.saturating_sub(outer.height.saturating_sub(current.height)));
+    }
+    if size != current {
+        window.set_size(size)?;
+    }
+    window.center()
+}
+
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(target_os = "macos")]
     app.set_activation_policy(tauri::ActivationPolicy::Accessory);
@@ -320,6 +346,11 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let packs = load_packs(&app.path().resolve(SOUNDS_RESOURCE, BaseDirectory::Resource)?)?;
     let settings_file = SettingsFile::new(&app.path().app_config_dir()?);
     let settings = settings_file.load();
+    if let Some(window) = app.get_webview_window("main")
+        && let Err(error) = restore_window_size(&window, settings.window_size)
+    {
+        eprintln!("Could not restore window size: {error}");
+    }
     let pack = packs.iter().find(|p| p.info.id == settings.pack).unwrap_or(&packs[0]);
     let engine = engine::spawn(Arc::clone(pack), settings.volume, settings.paused);
     let pack_items = packs
@@ -379,6 +410,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         packs: packs.clone(),
         settings: Mutex::new(settings),
         settings_file,
+        pending_size: Mutex::new(None),
         system_locale: i18n::system_locale(),
         input: Mutex::new(Input { service: None, status: InputStatus::NeedsPermission }),
         autostart: Mutex::new(app.autolaunch().is_enabled().unwrap_or(false)),
@@ -413,9 +445,24 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![AUTOSTART_ARG])))
         .setup(setup)
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
+            let Some(state) = window.try_state::<AppState>() else { return };
+            match event {
+                WindowEvent::Resized(size) if size.width > 0 && size.height > 0 => {
+                    if let Ok(scale) = window.scale_factor()
+                        && !window.is_minimized().unwrap_or(true)
+                        && !window.is_maximized().unwrap_or(true)
+                        && !window.is_fullscreen().unwrap_or(true)
+                    {
+                        *state.pending_size.lock().unwrap() = Some(size.to_logical(scale));
+                    }
+                }
+                WindowEvent::Focused(false) => state.save_window_size(),
+                WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    state.save_window_size();
+                    let _ = window.hide();
+                }
+                _ => {}
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -431,8 +478,13 @@ pub fn run() {
             open_input_settings,
             restart_app,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running BoardBeat");
+        .build(tauri::generate_context!())
+        .expect("error while building BoardBeat")
+        .run(|app, event| {
+            if matches!(event, RunEvent::ExitRequested { .. }) {
+                app.state::<AppState>().save_window_size();
+            }
+        });
 }
 
 #[cfg(test)]

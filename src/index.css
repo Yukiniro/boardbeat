@@ -200,7 +200,7 @@ button:focus-visible {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(ellipse 70% 38% at 50% 22%, var(--tone), transparent);
+  background: radial-gradient(ellipse min(70%, 224px) 38% at 50% 22%, var(--tone), transparent);
   opacity: 0.13;
 }
 .dark .sound-picker::before {
@@ -336,5 +336,124 @@ button:focus-visible {
 @media (max-height: 665px), (max-width: 410px) {
   .sound-window {
     --inset: 14px;
+  }
+}
+
+.sound-controls {
+  display: contents;
+}
+
+/* In a short portrait window, keep the keybed intact and put the tone
+   name next to its sample key. */
+@media (width < 768px) and (height < 600px) {
+  .sound-window {
+    padding-block: 8px;
+    gap: 4px;
+  }
+  .sound-picker {
+    display: grid;
+    grid-template-columns: 39% 1fr;
+    align-items: center;
+    column-gap: 8px;
+  }
+  .sound-picker > div:first-child {
+    grid-row: 1 / 3;
+  }
+  .step {
+    width: 30px;
+    height: 30px;
+  }
+  .keycap {
+    width: clamp(64px, 100svh - 390px, 96px);
+  }
+  .tone-name {
+    font-size: 18px;
+    margin-block: 0;
+    align-self: end;
+  }
+  .tone-description {
+    font-size: 11px;
+    align-self: start;
+  }
+  .swatches {
+    grid-column: 1 / -1;
+    margin-top: 3px;
+  }
+  .volume-control {
+    height: 34px;
+  }
+}
+
+@media (min-width: 768px) {
+  /* Reserve 248px for the controls, a 40px gutter and 28px on each side.
+     Limit extra-wide windows so the keys stay close to square. */
+  .sound-window:has(.keyboard-preview) {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    align-items: center;
+    gap: 40px;
+    min-height: 100svh;
+    max-width: min(1640px, calc(344px + (100svh - 92px) * 2.6));
+    padding: 20px 28px;
+  }
+  .sound-controls {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: min(100svh - 76px, 460px);
+    gap: 8px;
+  }
+  .sound-controls::after {
+    content: "";
+    position: absolute;
+    right: -20px;
+    inset-block: -4px;
+    width: 1px;
+    background: var(--border);
+  }
+  .sound-picker::before {
+    inset: -128px -140px 0 -130px;
+    background: radial-gradient(ellipse 250px 238px at 250px 50%, var(--tone), transparent);
+  }
+  .step {
+    width: 34px;
+    height: 34px;
+  }
+  .keycap {
+    width: 148px;
+  }
+  .tone-name {
+    margin-top: 4px;
+    font-size: 25px;
+  }
+  .tone-description {
+    font-size: 12px;
+  }
+  .swatches {
+    gap: 3px;
+    margin-top: 14px;
+  }
+  .swatches button {
+    width: 28px;
+    height: 28px;
+  }
+  .swatches button::before {
+    width: 16px;
+    height: 16px;
+  }
+  .volume-control {
+    height: 42px;
+    border-radius: 12px;
+  }
+  .keyboard-preview {
+    min-width: 0;
+    container-type: inline-size;
+  }
+  .keyboard-preview h2 {
+    font-size: 15px;
+  }
+  .keyboard-preview .keyboard {
+    margin-top: 17px;
   }
 }

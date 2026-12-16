@@ -12,7 +12,7 @@ const packs = [
 ].map((id) => require(`../sounds/${id}/pack.json`));
 
 async function check(browser, platform, width, height) {
-  const page = await browser.newPage({ viewport: { width, height } });
+  const page = await browser.newPage({ viewport: { width, height }, colorScheme: "light" });
   await page.addInitScript(
     ({ platform, packs }) => {
       const status = {
@@ -69,9 +69,29 @@ async function check(browser, platform, width, height) {
     key(code)
       .locator("span")
       .evaluate((el) => {
-        const style = getComputedStyle(el);
-        return style.backgroundImage === "none" && style.backgroundColor !== "rgba(0, 0, 0, 0)";
+        return (
+          getComputedStyle(el, "::before").opacity === "0" &&
+          getComputedStyle(el, "::after").opacity === "1"
+        );
       });
+  const checkTextures = () =>
+    board.evaluate(async (root) => {
+      const sources = new Set([getComputedStyle(root).backgroundImage]);
+      for (const cap of root.querySelectorAll("span")) {
+        for (const layer of ["::before", "::after"]) {
+          sources.add(getComputedStyle(cap, layer).borderImageSource);
+        }
+      }
+      // Case, regular, modifier, Escape and pressed. Test bundled data URLs too.
+      if (sources.size !== 5) throw new Error("Expected five keyboard textures");
+      for (const source of sources) {
+        const image = new Image();
+        image.src = source.match(/^url\("(.*)"\)$/)[1];
+        await image.decode();
+      }
+      return getComputedStyle(root.querySelector('[value="KeyS"] span'), "::before")
+        .borderImageSource;
+    });
   await board.waitFor();
   await page.evaluate(() => document.fonts.ready);
   assert.equal(await page.locator("footer").count(), 0);
@@ -79,8 +99,9 @@ async function check(browser, platform, width, height) {
   const sound = page.getByRole("switch", { name: "音效开关" });
   const slider = page.getByRole("slider", { name: "音量" });
   const toggle = await sound.boundingBox();
-  const volume = await slider.boundingBox();
-  assert(toggle.x > width / 2 && toggle.y < volume.y);
+  const volume = await page.locator(".volume-control").boundingBox();
+  const split = width >= 768;
+  assert(toggle.x > volume.x + volume.width / 2 && toggle.y < volume.y);
   const tone = page.getByRole("radiogroup", { name: "音色" });
   const tap = { key: "KeyG", edge: "tap" };
   assert.equal(await tone.getByRole("radio").count(), packs.length);
@@ -118,8 +139,16 @@ async function check(browser, platform, width, height) {
   assert.equal(await page.getByText("BoardBeat", { exact: true }).count(), 0);
   const bounds = await board.boundingBox();
   assert(bounds.x >= 0 && bounds.x + bounds.width <= width && bounds.y + bounds.height <= height);
+  if (split) {
+    assert(bounds.x > volume.x + volume.width);
+    assert.equal(volume.width, 248);
+    if (width === 1024) assert.equal(bounds.width, 680);
+  } else {
+    assert(bounds.y > volume.y + volume.height);
+  }
   assert.equal(await key("MetaLeft").innerText(), platform === "macos" ? "⌘" : "Win");
   const caps = board.getByRole("button");
+  assert.equal(await caps.count(), platform === "macos" ? 80 : 79);
   const positions = () =>
     caps.evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect().toJSON()));
   const before = await positions();
@@ -215,14 +244,22 @@ async function check(browser, platform, width, height) {
     assert((await designs.innerText()).includes(name));
     assert(await pressed("KeyA"));
     assert.deepEqual(await positions(), before);
-    finishes.add(
-      await key("KeyS")
+    finishes.add(await checkTextures());
+    assert.equal(
+      await key("KeyA")
         .locator("span")
-        .evaluate((el) => getComputedStyle(el).backgroundImage),
+        .evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m42),
+      (name === "经典" ? 2 : 1) + (split ? 1 : 0),
     );
   }
   assert.equal(finishes.size, 2);
   await kb.up("a");
+  await key("KeyA")
+    .locator("span")
+    .evaluate(async (el) => {
+      await Promise.all(el.getAnimations().map((animation) => animation.finished));
+      if (getComputedStyle(el).transform !== "none") throw new Error("Key did not rebound");
+    });
   assert.deepEqual(await calls(), []);
   await page.reload();
   await board.waitFor();
@@ -233,10 +270,26 @@ async function check(browser, platform, width, height) {
   await kb.press("Enter");
   await menu.waitFor({ state: "hidden" });
   assert.equal(await board.getAttribute("data-design"), "classic");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.locator("html.dark").waitFor();
+  assert(!finishes.has(await checkTextures()));
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.locator("html:not(.dark)").waitFor();
   assert.deepEqual(await calls(), []);
   await key("Escape").focus();
   for (const code of ["MetaLeft", "ShiftRight", "a", "a"]) await kb.down(code);
   for (const code of ["MetaLeft", "ShiftRight", "KeyA"]) assert(await pressed(code));
+  if (width === 1024) {
+    for (const w of [1280, 768, 767, 380, width]) {
+      await page.setViewportSize({ width: w, height });
+      const box = await board.boundingBox();
+      const bar = await slider.boundingBox();
+      assert(w >= 768 ? box.x > bar.x + bar.width : box.y > bar.y + bar.height);
+      assert(box.y + box.height <= height && box.x + box.width <= w);
+      if (w === 1280) assert(box.width > bounds.width);
+      assert(await pressed("KeyA"));
+    }
+  }
   assert(!(await pressed("ShiftLeft")));
   assert.deepEqual(await positions(), before);
   await kb.up("a");
@@ -368,6 +421,10 @@ async function check(browser, platform, width, height) {
       await check(browser, platform, 440, 760);
       await check(browser, platform, 440, 600);
       await check(browser, platform, 380, 600);
+      await check(browser, platform, 448, 760);
+      await check(browser, platform, 380, 448);
+      await check(browser, platform, 1024, 448);
+      await check(browser, platform, 1280, 600);
     }
   } finally {
     await browser.close();
