@@ -1,4 +1,6 @@
 import { memo, useEffect, useRef, useState } from "react";
+import { CheckIcon, ChevronDownIcon } from "lucide-react";
+import { DropdownMenu } from "radix-ui";
 import { boardbeat } from "@/lib/boardbeat";
 import { t, type Locale, type MessageId } from "@/lib/i18n";
 import "./keyboard.css";
@@ -16,6 +18,75 @@ function savedDesign() {
     // WebView storage can be unavailable. Selection still works for this window.
   }
   return "classic";
+}
+
+function KeyboardStyleMenu({
+  locale,
+  design,
+  onChange,
+}: {
+  locale: Locale;
+  design: string;
+  onChange: (id: string) => void;
+}) {
+  // After a mouse choice, Space and ArrowDown should test keys, not reopen the menu.
+  const pointer = useRef(false);
+  const label = t(locale, "keyboardStyle");
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger
+        className="keyboard-style"
+        title={label}
+        onPointerDown={() => {
+          pointer.current = true;
+        }}
+        onKeyDown={() => {
+          pointer.current = false;
+        }}
+      >
+        <span className="sr-only">{label} </span>
+        <span className="style-sample" data-design={design} aria-hidden="true" />
+        {t(locale, designs[design])}
+        <ChevronDownIcon size={14} className="text-muted-foreground" />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="end"
+          sideOffset={5}
+          collisionPadding={8}
+          className="z-50 min-w-32 rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg select-none"
+          onPointerDownCapture={() => {
+            pointer.current = true;
+          }}
+          onKeyDownCapture={() => {
+            pointer.current = false;
+          }}
+          onPointerDownOutside={() => {
+            pointer.current = true;
+          }}
+          onCloseAutoFocus={(event) => {
+            if (pointer.current) event.preventDefault();
+          }}
+        >
+          <DropdownMenu.RadioGroup value={design} onValueChange={onChange}>
+            {Object.entries(designs).map(([id, name]) => (
+              <DropdownMenu.RadioItem
+                key={id}
+                value={id}
+                className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] outline-none data-highlighted:bg-accent"
+              >
+                <span className="style-sample" data-design={id} aria-hidden="true" />
+                {t(locale, name)}
+                <DropdownMenu.ItemIndicator className="ml-auto text-blue-600 dark:text-blue-400">
+                  <CheckIcon size={15} strokeWidth={2.5} />
+                </DropdownMenu.ItemIndicator>
+              </DropdownMenu.RadioItem>
+            ))}
+          </DropdownMenu.RadioGroup>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
 }
 
 const letters = (row: string) => [...row].map<Cap>((letter) => ["Key" + letter, letter]);
@@ -190,22 +261,7 @@ export const Keyboard = memo(function Keyboard({ platform, locale, live, onError
     <>
       <div className="flex items-center justify-between gap-1">
         <h2 className="text-sm font-medium">{t(locale, "tryKeyboard")}</h2>
-        <div className="keyboard-designs" role="radiogroup" aria-label={t(locale, "keyboardStyle")}>
-          {Object.entries(designs).map(([id, name]) => (
-            <label key={id} data-design={id}>
-              <input
-                type="radio"
-                name="keyboard-design"
-                checked={design === id}
-                onChange={() => selectDesign(id)}
-                onClick={({ currentTarget }) => {
-                  if (!currentTarget.matches(":focus-visible")) currentTarget.blur();
-                }}
-              />
-              {t(locale, name)}
-            </label>
-          ))}
-        </div>
+        <KeyboardStyleMenu locale={locale} design={design} onChange={selectDesign} />
       </div>
       <div
         ref={board}
