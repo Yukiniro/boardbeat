@@ -242,4 +242,27 @@ mod tests {
             assert!(!messages(locale).pause.is_empty());
         }
     }
+
+    #[test]
+    fn every_bundled_pack_has_a_name_and_one_sound_family() {
+        for id in [
+            "mx-blue",
+            "mx-brown",
+            "mx-red",
+            "mx-black",
+            "hhkb-topre",
+            "buckling-spring",
+            "alps-orange",
+            "typewriter",
+        ] {
+            for locale in Locale::ALL {
+                let text = messages(locale);
+                let name = text.others[&format!("packName.{id}")].as_str();
+                let line = text.others[&format!("pack.{id}")].as_str();
+                assert!(!name.is_empty(), "{} {id}", locale.tag());
+                assert_eq!(line.matches(" · ").count(), 1, "{} {id}: {line}", locale.tag());
+                assert!(!line.starts_with(name), "{} {id} repeats {name}", locale.tag());
+            }
+        }
+    }
 }

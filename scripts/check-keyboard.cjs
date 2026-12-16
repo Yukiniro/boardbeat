@@ -108,7 +108,7 @@ async function check(browser, platform, width, height) {
   await page.getByRole("button", { name: "上一个音色" }).click();
   assert(await tone.getByRole("radio", { name: "打字机" }).isChecked());
   await page.getByRole("button", { name: "下一个音色" }).click();
-  assert(await tone.getByRole("radio", { name: "MX Blue" }).isChecked());
+  assert(await tone.getByRole("radio", { name: "青轴" }).isChecked());
   await page.getByRole("button", { name: "试听当前音色" }).click();
   await page.keyboard.press("Space");
   assert.deepEqual(await calls(), [tap, tap, tap]);
@@ -136,10 +136,10 @@ async function check(browser, platform, width, height) {
   await title("打字机").click();
   assert.equal(await dialog.count(), 0);
   assert.deepEqual(await calls(), []);
-  await tone.getByRole("radio", { name: "MX Blue" }).click();
-  await title("MX Blue").waitFor();
+  await tone.getByRole("radio", { name: "青轴" }).click();
+  await title("青轴").waitFor();
   assert.deepEqual(await calls(), [tap]);
-  assert(await tone.getByRole("radio", { name: "MX Blue" }).isChecked());
+  assert(await tone.getByRole("radio", { name: "青轴" }).isChecked());
   assert.equal(await page.getByText("BoardBeat", { exact: true }).count(), 0);
   const bounds = await board.boundingBox();
   assert(bounds.x >= 0 && bounds.x + bounds.width <= width && bounds.y + bounds.height <= height);
@@ -264,7 +264,7 @@ async function check(browser, platform, width, height) {
   await option("经典").click();
   await menu.waitFor({ state: "hidden" });
   assert.deepEqual(await positions(), before);
-  await tone.getByRole("radio", { name: "屈伸弹簧" }).click();
+  await tone.getByRole("radio", { name: "屈曲弹簧" }).click();
   const preferences = page.getByRole("button", { name: "通用设置" });
   await preferences.click();
   const login = dialog.getByRole("switch", { name: "开机自动启动" });
@@ -289,7 +289,7 @@ async function check(browser, platform, width, height) {
   await checkStyles("鍵盤外觀", "經典", "輕薄");
   assert.equal(await page.getByRole("button", { name: /鍵盤配列/ }).count(), 1);
   assert.equal(await page.evaluate(() => document.documentElement.lang), "zh-TW");
-  await title("屈伸彈簧").waitFor();
+  await title("屈曲彈簧").waitFor();
   await page.getByRole("radio", { name: "打字機" }).waitFor();
   await page.getByRole("button", { name: "一般設定" }).click();
   await page
@@ -298,7 +298,7 @@ async function check(browser, platform, width, height) {
     .click();
   await kb.press("Escape");
   await designs.waitFor();
-  await title("屈伸弹簧").waitFor();
+  await title("屈曲弹簧").waitFor();
   assert.deepEqual(await calls(), [tap]);
   assert.equal(await page.evaluate(() => document.documentElement.lang), "zh-CN");
   await page.evaluate(() => localStorage.setItem("keyboard-design", "ocean"));
