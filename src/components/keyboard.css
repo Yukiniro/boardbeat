@@ -43,6 +43,10 @@
   font-size: 13px;
   font-weight: 500;
 }
+.keyboard-style:first-child {
+  min-width: 6.6em;
+  justify-content: space-between;
+}
 .keyboard-style:is(:hover, [data-state="open"]) {
   background: color-mix(in srgb, var(--surface), var(--foreground) 5%);
 }
@@ -57,32 +61,41 @@
 }
 
 .keyboard {
+  display: grid;
+  height: 100%;
   padding: 7px 6px 8px;
   border-radius: 12px;
   background: var(--chassis) center / 100% 100% no-repeat;
   box-shadow: 0 4px 7px -2px #17213940;
 }
 
-.keyboard-row {
-  display: flex;
+.keyboard[data-layout="68"] {
+  height: 156px;
+  --board-height: 37cqw;
+  --small-legend: 9px;
+}
+.keyboard[data-layout="87"] {
+  height: 174px;
+  --board-height: 41cqw;
+  --small-legend: 8px;
+}
+.keyboard[data-layout="104"] {
+  height: 150px;
+  --board-height: 34cqw;
+  --small-legend: 7px;
 }
 
-.keyboard-row button {
-  flex-basis: 0;
+.keyboard button {
   min-width: 0;
-  height: 29px;
+  min-height: 0;
   cursor: pointer;
   touch-action: none;
   outline-offset: -1px;
   border-radius: 5px;
 }
 
-.keyboard-row:first-child button {
-  height: 25px;
-}
-
 /* The hit box stays put. Only the printed cap and its contact shadow move. */
-.keyboard-row span {
+.keyboard span {
   pointer-events: none;
   display: grid;
   place-items: center;
@@ -104,8 +117,8 @@
 
 /* Slice the 120 × 126 renders inside the bevel, stretching only the flat face.
    Keep the pressed surface loaded so the first keystroke doesn't fetch an image. */
-.keyboard-row span::before,
-.keyboard-row span::after {
+.keyboard span::before,
+.keyboard span::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -113,56 +126,66 @@
   border-image: var(--cap, var(--key)) 32 fill / 7px;
 }
 
-.keyboard-row span::after {
+.keyboard span::after {
   border-image-source: var(--down);
   bottom: var(--travel);
   opacity: 0;
 }
 
-.keyboard-row:first-child span,
-.keyboard-row button[value^="Control"] span,
-.keyboard-row button[value^="Meta"] span,
-.keyboard-row button[value^="Alt"] span,
-.keyboard-row button[value="End"] span,
-.keyboard-row button[value="Enter"] span,
-.keyboard-row button[value="ShiftLeft"] span,
-.keyboard-row button[value="Tab"] span {
+.keyboard button[data-small] span {
   font-size: var(--small-legend, 10px);
 }
 
-.keyboard-row:where(:first-child, :last-child) button:where(:not([value="Space"])),
-.keyboard-row
+.keyboard
   button:where(
+    [value^="F"],
+    [value^="Control"],
+    [value^="Meta"],
+    [value^="Alt"],
+    [value^="Arrow"],
+    [value^="Page"],
+    [value^="Shift"],
+    [value="ContextMenu"],
+    [value="PrintScreen"],
+    [value="ScrollLock"],
+    [value="Pause"],
+    [value="Insert"],
+    [value="Home"],
+    [value="Delete"],
+    [value="End"],
     [value="Backspace"],
     [value="Tab"],
     [value="Backslash"],
     [value="CapsLock"],
     [value="Enter"],
-    [value^="Shift"],
-    [value="ArrowUp"],
-    [value="End"]
+    [value="NumLock"],
+    [value="NumpadEnter"],
+    [value="NumpadAdd"],
+    [value="NumpadDivide"],
+    [value="NumpadMultiply"],
+    [value="NumpadSubtract"]
   ) {
   --cap: var(--modifier);
 }
 
-.keyboard-row button[value="Escape"] {
+.keyboard button[value="Escape"] {
   --cap: var(--escape);
   --ink: var(--escape-ink);
 }
 
-:where([data-design="slim"]) .keyboard-row span {
+.keyboard:where([data-design="slim"]) span {
   font-weight: 500;
 }
 
-.keyboard-row button:hover span {
+.keyboard button:hover span {
   outline: 1px solid var(--focus);
 }
 
-.keyboard-row button:focus-visible {
+.keyboard button:focus-visible {
   outline: 2px solid var(--focus);
 }
 
-.keyboard-row button:is([data-held], [data-pointer], [data-tap]) span {
+.keyboard button:is([data-held], [data-pointer], [data-tap]) span {
   outline: none;
   transform: translateY(var(--travel));
   color: white;
@@ -170,15 +193,19 @@
   transition-duration: 0s;
 }
 
-.keyboard-row button:is([data-held], [data-pointer], [data-tap]) span::before {
+.keyboard button:is([data-held], [data-pointer], [data-tap]) span::before {
   opacity: 0;
 }
 
-.keyboard-row button:is([data-held], [data-pointer], [data-tap]) span::after {
+.keyboard button:is([data-held], [data-pointer], [data-tap]) span::after {
   opacity: 1;
 }
 
 @media (max-width: 410px) {
+  .keyboard-style {
+    padding-inline: 8px;
+    gap: 5px;
+  }
   .keyboard {
     margin-inline: -10px;
     padding-inline: 5px;
@@ -189,8 +216,8 @@
   .keyboard {
     --travel: 0px;
   }
-  .keyboard-row button:is([data-held], [data-pointer], [data-tap]) span,
-  .keyboard-row span {
+  .keyboard button:is([data-held], [data-pointer], [data-tap]) span,
+  .keyboard span {
     transform: none;
     transition: none;
   }
@@ -201,35 +228,42 @@
     height: 34px;
     padding-inline: 12px;
   }
+  .keyboard[data-layout="68"] {
+    --small-legend: clamp(9px, 1.8cqw, 18px);
+  }
+  .keyboard[data-layout="87"] {
+    --small-legend: clamp(8px, 1.55cqw, 17px);
+  }
+  .keyboard[data-layout="104"] {
+    --small-legend: clamp(7px, 1.32cqw, 16px);
+  }
   .keyboard {
-    display: grid;
-    grid-template-rows: 0.866fr repeat(5, 1fr);
     --small-legend: clamp(10px, 1.95cqw, 18px);
-    /* Leave room for the heading, its gap and both window margins. */
-    height: min(45.8cqw, 100svh - 92px);
+  }
+  .keyboard[data-layout] {
+    height: min(var(--board-height, 100%), 100%);
     padding: 1.8cqw 1.65cqw 2cqw;
     border-radius: 2.9cqw;
     box-shadow:
       0 1px 2px #161b2b47,
       0 9px 16px -8px #151d3855;
   }
-  .keyboard-row button,
-  .keyboard-row:first-child button {
+  .keyboard button {
     height: 100%;
     border-radius: 1.15cqw;
   }
-  .keyboard-row span {
+  .keyboard span {
     height: calc(100% - 0.66cqw);
     margin: 0 0.25cqw;
     border-radius: 1.15cqw;
-    font-size: clamp(11px, 2.28cqw, 22px);
+    font-size: clamp(11px, calc(var(--small-legend) * 1.2), 22px);
     font-weight: 550;
   }
-  .keyboard-row span::before,
-  .keyboard-row span::after {
-    border-image-width: round(1.72cqw, 1px);
+  .keyboard span::before,
+  .keyboard span::after {
+    border-image-width: round(calc(var(--small-legend) * 0.9), 1px);
   }
-  [data-design="slim"] .keyboard-row span {
+  .keyboard[data-design="slim"] span {
     font-weight: 475;
   }
 }

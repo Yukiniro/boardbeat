@@ -3,39 +3,64 @@ import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { boardbeat } from "@/lib/boardbeat";
 import { t, type Locale, type MessageId } from "@/lib/i18n";
+import { keyboardLayout, type LayoutId } from "./keyboard-layout";
 import "./keyboard.css";
 
-type Cap = [code: string, label: string, units?: number];
+type Option<Id extends string> = { id: Id; name: string; detail?: string };
+const layoutNames = [
+  ["68", "layoutCompact"],
+  ["standard", "layoutStandard"],
+  ["87", "layoutTkl"],
+  ["104", "layoutFull"],
+] as const satisfies readonly [LayoutId, MessageId][];
 
-const designs: Record<string, MessageId> = { classic: "designClassic", slim: "designSlim" };
-const designKey = "keyboard-design";
+function useChoice<Id extends string>(
+  key: string,
+  options: Option<Id>[],
+  fallback: Id,
+  onSaveError: () => void,
+) {
+  const [value, setValue] = useState<Id>(() => {
+    try {
+      const saved = localStorage.getItem(key);
+      return options.find((option) => option.id === saved)?.id ?? fallback;
+    } catch {
+      return fallback;
+    }
+  });
 
-function savedDesign() {
-  try {
-    const saved = localStorage.getItem(designKey);
-    if (saved && Object.keys(designs).includes(saved)) return saved;
-  } catch {
-    // WebView storage can be unavailable. Selection still works for this window.
+  function select(id: Id) {
+    setValue(id);
+    try {
+      localStorage.setItem(key, id);
+    } catch {
+      onSaveError();
+    }
   }
-  return "classic";
+
+  return { options, value, select };
 }
 
-function KeyboardStyleMenu({
-  locale,
-  design,
-  onChange,
+function KeyboardMenu<Id extends string>({
+  label,
+  options,
+  value,
+  select,
+  showSample = false,
 }: {
-  locale: Locale;
-  design: string;
-  onChange: (id: string) => void;
+  label: string;
+  options: Option<Id>[];
+  value: Id;
+  select: (id: Id) => void;
+  showSample?: boolean;
 }) {
   // After a mouse choice, Space and ArrowDown should test keys, not reopen the menu.
   const pointer = useRef(false);
-  const label = t(locale, "keyboardStyle");
+  const current = options.find((option) => option.id === value)!;
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger
-        className="keyboard-style"
+        className="keyboard-style tabular-nums"
         title={label}
         onPointerDown={() => {
           pointer.current = true;
@@ -45,8 +70,8 @@ function KeyboardStyleMenu({
         }}
       >
         <span className="sr-only">{label} </span>
-        <span className="style-sample" data-design={design} aria-hidden="true" />
-        {t(locale, designs[design])}
+        {showSample && <span className="style-sample" data-design={value} aria-hidden="true" />}
+        {current.name}
         <ChevronDownIcon size={14} className="text-muted-foreground" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
@@ -68,15 +93,19 @@ function KeyboardStyleMenu({
             if (pointer.current) event.preventDefault();
           }}
         >
-          <DropdownMenu.RadioGroup value={design} onValueChange={onChange}>
-            {Object.entries(designs).map(([id, name]) => (
+          <DropdownMenu.RadioGroup value={value}>
+            {options.map(({ id, name, detail }) => (
               <DropdownMenu.RadioItem
                 key={id}
                 value={id}
+                onSelect={() => select(id)}
                 className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] outline-none data-highlighted:bg-accent"
               >
-                <span className="style-sample" data-design={id} aria-hidden="true" />
-                {t(locale, name)}
+                {showSample && (
+                  <span className="style-sample" data-design={id} aria-hidden="true" />
+                )}
+                {name}
+                {detail && <span className="text-muted-foreground">{detail}</span>}
                 <DropdownMenu.ItemIndicator className="ml-auto text-blue-600 dark:text-blue-400">
                   <CheckIcon size={15} strokeWidth={2.5} />
                 </DropdownMenu.ItemIndicator>
@@ -89,70 +118,6 @@ function KeyboardStyleMenu({
   );
 }
 
-const letters = (row: string) => [...row].map<Cap>((letter) => ["Key" + letter, letter]);
-
-function layout(mac: boolean): Cap[][] {
-  const modifiers: Cap[] = mac
-    ? [
-        ["Fn", "fn"],
-        ["ControlLeft", "⌃"],
-        ["AltLeft", "⌥"],
-        ["MetaLeft", "⌘", 1.25],
-        ["Space", "", 4.5],
-        ["MetaRight", "⌘", 1.25],
-        ["AltRight", "⌥"],
-        ["ControlRight", "⌃"],
-      ]
-    : [
-        ["ControlLeft", "Ctrl", 1.25],
-        ["MetaLeft", "Win", 1.25],
-        ["AltLeft", "Alt", 1.25],
-        ["Space", "", 5],
-        ["AltRight", "Alt"],
-        ["MetaRight", "Win"],
-        ["ControlRight", "Ctrl", 1.25],
-      ];
-  return [
-    [
-      ["Escape", "Esc", 1.5],
-      ...Array.from({ length: 12 }, (_, i): Cap => [`F${i + 1}`, `F${i + 1}`]),
-      ["Delete", "Del", 1.5],
-    ],
-    [
-      ["Backquote", "`"],
-      ...[..."1234567890"].map<Cap>((n) => ["Digit" + n, n]),
-      ["Minus", "-"],
-      ["Equal", "="],
-      ["Backspace", "⌫", 2],
-    ],
-    [
-      ["Tab", "Tab", 1.5],
-      ...letters("QWERTYUIOP"),
-      ["BracketLeft", "["],
-      ["BracketRight", "]"],
-      ["Backslash", "\\", 1.5],
-    ],
-    [
-      ["CapsLock", "⇪", 1.75],
-      ...letters("ASDFGHJKL"),
-      ["Semicolon", ";"],
-      ["Quote", "'"],
-      ["Enter", mac ? "↩" : "Enter", 2.25],
-    ],
-    [
-      ["ShiftLeft", "Shift", 2],
-      ...letters("ZXCVBNM"),
-      ["Comma", ","],
-      ["Period", "."],
-      ["Slash", "/"],
-      ["ShiftRight", "⇧"],
-      ["ArrowUp", "↑"],
-      ["End", "End"],
-    ],
-    [...modifiers, ["ArrowLeft", "←"], ["ArrowDown", "↓"], ["ArrowRight", "→"]],
-  ];
-}
-
 type Props = {
   platform: string;
   locale: Locale;
@@ -161,19 +126,64 @@ type Props = {
 };
 
 export const Keyboard = memo(function Keyboard({ platform, locale, live, onError }: Props) {
-  const board = useRef<HTMLDivElement>(null);
   const mac = platform === "macos";
-  const [design, setDesign] = useState(savedDesign);
+  const design = useChoice(
+    "keyboard-design",
+    [
+      { id: "classic", name: t(locale, "designClassic") },
+      { id: "slim", name: t(locale, "designSlim") },
+    ],
+    "classic",
+    () => onError(t(locale, "designSaveFailed")),
+  );
+  const layout = useChoice<LayoutId>(
+    "keyboard-layout",
+    layoutNames.map(([id, detail]) => ({
+      id,
+      name: `${id === "standard" ? (mac ? 80 : 79) : id} ${t(locale, "keyCountUnit")}`,
+      detail: t(locale, detail),
+    })),
+    "standard",
+    () => onError(t(locale, "layoutSaveFailed")),
+  );
+  return (
+    <>
+      <div className="flex items-center justify-between gap-1">
+        <h2 className="text-sm font-medium">{t(locale, "tryKeyboard")}</h2>
+        <div className="flex shrink-0 gap-2">
+          <KeyboardMenu label={t(locale, "keyboardLayout")} {...layout} />
+          <KeyboardMenu label={t(locale, "keyboardStyle")} {...design} showSample />
+        </div>
+      </div>
+      <div className="keyboard-stage">
+        <Keybed
+          key={layout.value}
+          layout={layout.value}
+          design={design.value}
+          mac={mac}
+          locale={locale}
+          live={live}
+          onError={onError}
+        />
+      </div>
+    </>
+  );
+});
 
-  function selectDesign(id: string) {
-    setDesign(id);
-    try {
-      localStorage.setItem(designKey, id);
-    } catch {
-      onError(t(locale, "designSaveFailed"));
-    }
-  }
-
+function Keybed({
+  layout,
+  design,
+  mac,
+  locale,
+  live,
+  onError,
+}: Omit<Props, "platform"> & {
+  layout: LayoutId;
+  design: string;
+  mac: boolean;
+}) {
+  const board = useRef<HTMLDivElement>(null);
+  const geometry = keyboardLayout(layout, mac);
   useEffect(() => {
     const root = board.current!;
     const caps = Array.from(root.querySelectorAll("button"));
@@ -258,52 +268,55 @@ export const Keyboard = memo(function Keyboard({ platform, locale, live, onError
   }, [mac, onError]);
 
   return (
-    <>
-      <div className="flex items-center justify-between gap-1">
-        <h2 className="text-sm font-medium">{t(locale, "tryKeyboard")}</h2>
-        <KeyboardStyleMenu locale={locale} design={design} onChange={selectDesign} />
-      </div>
-      <div
-        ref={board}
-        role="toolbar"
-        aria-label={t(locale, "tryKeyboard")}
-        aria-description={t(locale, "tryKeyboardHint")}
-        className="keyboard"
-        data-design={design}
-        onMouseDown={(event) => event.preventDefault()}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            if (live || event.repeat) event.preventDefault();
-            return;
-          }
-          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-          event.preventDefault();
-          const caps = Array.from(event.currentTarget.querySelectorAll("button"));
-          const current = event.target as HTMLButtonElement;
-          const step = event.key === "ArrowRight" ? 1 : -1;
-          const next = caps[(caps.indexOf(current) + step + caps.length) % caps.length];
-          current.tabIndex = -1;
-          next.tabIndex = 0;
-          next.focus();
-        }}
-      >
-        {layout(mac).map((row) => (
-          <div key={row[0][0]} className="keyboard-row">
-            {row.map(([code, label, units = 1]) => (
-              <button
-                key={code}
-                value={code}
-                type="button"
-                tabIndex={code === "Escape" ? 0 : -1}
-                aria-label={code}
-                style={{ flexGrow: units }}
-              >
-                <span>{label}</span>
-              </button>
-            ))}
-          </div>
-        ))}
-      </div>
-    </>
+    <div
+      ref={board}
+      role="toolbar"
+      aria-label={t(locale, "tryKeyboard")}
+      aria-description={t(locale, "tryKeyboardHint")}
+      className="keyboard"
+      data-design={design}
+      data-layout={layout}
+      style={{
+        // Quarter-key columns allow staggered rows, half-key rows leave the function gap.
+        gridTemplateColumns: `repeat(${geometry.width * 4}, minmax(0, 1fr))`,
+        gridTemplateRows:
+          layout === "standard"
+            ? "repeat(2, minmax(0, 0.433fr)) repeat(10, minmax(0, 0.5fr))"
+            : `repeat(${geometry.height * 2}, minmax(0, 1fr))`,
+      }}
+      onMouseDown={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          if (live || event.repeat) event.preventDefault();
+          return;
+        }
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        const caps = Array.from(event.currentTarget.querySelectorAll("button"));
+        const current = event.target as HTMLButtonElement;
+        const step = event.key === "ArrowRight" ? 1 : -1;
+        const next = caps[(caps.indexOf(current) + step + caps.length) % caps.length];
+        current.tabIndex = -1;
+        next.tabIndex = 0;
+        next.focus();
+      }}
+    >
+      {geometry.keys.map(({ code, label, x, y, width, height }) => (
+        <button
+          key={code}
+          value={code}
+          type="button"
+          tabIndex={code === "Escape" ? 0 : -1}
+          aria-label={code}
+          data-small={label.length > 1 || undefined}
+          style={{
+            gridColumn: `${x * 4 + 1} / span ${width * 4}`,
+            gridRow: `${y * 2 + 1} / span ${height * 2}`,
+          }}
+        >
+          <span>{label}</span>
+        </button>
+      ))}
+    </div>
   );
-});
+}
