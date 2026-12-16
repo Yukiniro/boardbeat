@@ -130,10 +130,14 @@ async function check(browser, platform, width, height) {
     await calls(),
     packs.slice(1).map(() => tap),
   );
-  await page.getByRole("button", { name: "打字机" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: /MX Blue/ }).click();
-  await dialog.waitFor({ state: "hidden" });
+  const title = (name) => page.getByRole("heading", { name, exact: true });
+  assert.equal(await page.getByRole("button", { name: "打字机", exact: true }).count(), 0);
+  await title("打字机").click();
+  assert.equal(await dialog.count(), 0);
+  assert.deepEqual(await calls(), []);
+  await tone.getByRole("radio", { name: "MX Blue" }).click();
+  await title("MX Blue").waitFor();
   assert.deepEqual(await calls(), [tap]);
   assert(await tone.getByRole("radio", { name: "MX Blue" }).isChecked());
   assert.equal(await page.getByText("BoardBeat", { exact: true }).count(), 0);
@@ -180,6 +184,86 @@ async function check(browser, platform, width, height) {
     await menu.waitFor({ state: "hidden" });
   }
   await checkStyles("键盘外观", "经典", "轻薄");
+  const layouts = page.getByRole("button", { name: /键盘配列/ });
+  const standard = platform === "macos" ? 80 : 79;
+  async function selectLayout(count) {
+    const previous = await layouts.boundingBox();
+    await layouts.click();
+    assert.equal(await menu.getByRole("menuitemradio").count(), 4);
+    await menu.getByRole("menuitemradio", { name: new RegExp(count + " 键") }).click();
+    await menu.waitFor({ state: "hidden" });
+    assert.equal((await layouts.boundingBox()).y, previous.y);
+    assert((await layouts.innerText()).includes(count + " 键"));
+    assert.equal(await caps.count(), count);
+  }
+  assert.equal(await layouts.count(), 1);
+  for (const count of [68, 87, 104]) {
+    await selectLayout(count);
+    assert.equal(await key("F1").count(), Number(count !== 68));
+    assert.equal(await key("Home").count(), Number(count !== 68));
+    assert.equal(await key("NumpadEnter").count(), Number(count === 104));
+    assert.equal(await key("ArrowUp").count(), 1);
+    assert.equal(await key("PageDown").count(), 1);
+    assert.equal(await board.locator("button[tabindex='0']").count(), 1);
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight),
+      true,
+    );
+    assert(
+      await caps.evaluateAll((buttons) => {
+        const codes = new Set(buttons.map((b) => b.value));
+        return (
+          codes.size === buttons.length &&
+          buttons.every((b) => {
+            const { x, y, width, height, right, bottom } = b.getBoundingClientRect();
+            return (
+              x >= 0 &&
+              y >= 0 &&
+              right <= innerWidth &&
+              bottom <= innerHeight &&
+              document.elementFromPoint(x + width / 2, y + height / 2) === b &&
+              b.firstChild.scrollWidth <= b.clientWidth
+            );
+          })
+        );
+      }),
+      `${count} keys at ${width}x${height}`,
+    );
+    await kb.down("PageDown");
+    assert(await pressed("PageDown"));
+    await kb.up("PageDown");
+    assert(!(await pressed("PageDown")));
+  }
+  const numpad = await key("Numpad1").boundingBox();
+  for (const code of ["NumpadEnter", "NumpadAdd"]) {
+    assert((await key(code).boundingBox()).height > numpad.height * 1.9);
+    await key(code).click();
+    assert.deepEqual(await calls(), [
+      { key: code, edge: "down" },
+      { key: code, edge: "up" },
+    ]);
+  }
+  assert((await key("Numpad0").boundingBox()).width > numpad.width * 1.9);
+  await designs.click();
+  await option("轻薄").click();
+  await menu.waitFor({ state: "hidden" });
+  assert.equal(await caps.count(), 104);
+  await page.reload();
+  await board.waitFor();
+  assert.equal(await caps.count(), 104);
+  assert.equal(await board.getAttribute("data-design"), "slim");
+  await selectLayout(87);
+  assert.equal(await board.getAttribute("data-design"), "slim");
+  await selectLayout(68);
+  assert.equal(await board.getAttribute("data-design"), "slim");
+  await kb.press("F1");
+  assert.equal(await board.locator("[data-held]").count(), 0);
+  await selectLayout(standard);
+  assert.equal(await board.getAttribute("data-design"), "slim");
+  await designs.click();
+  await option("经典").click();
+  await menu.waitFor({ state: "hidden" });
+  assert.deepEqual(await positions(), before);
   await tone.getByRole("radio", { name: "屈伸弹簧" }).click();
   const preferences = page.getByRole("button", { name: "通用设置" });
   await preferences.click();
@@ -192,8 +276,9 @@ async function check(browser, platform, width, height) {
     .click();
   await kb.press("Escape");
   await checkStyles("Keyboard style", "Classic", "Slim");
+  assert.equal(await page.getByRole("button", { name: /Keyboard layout/ }).count(), 1);
   assert.equal(await page.evaluate(() => document.documentElement.lang), "en");
-  await page.getByRole("button", { name: "Buckling Spring" }).waitFor();
+  await title("Buckling Spring").waitFor();
   await page.getByRole("radio", { name: "Typewriter" }).waitFor();
   await page.getByRole("button", { name: "Preferences" }).click();
   await page
@@ -202,8 +287,9 @@ async function check(browser, platform, width, height) {
     .click();
   await kb.press("Escape");
   await checkStyles("鍵盤外觀", "經典", "輕薄");
+  assert.equal(await page.getByRole("button", { name: /鍵盤配列/ }).count(), 1);
   assert.equal(await page.evaluate(() => document.documentElement.lang), "zh-TW");
-  await page.getByRole("button", { name: "屈伸彈簧" }).waitFor();
+  await title("屈伸彈簧").waitFor();
   await page.getByRole("radio", { name: "打字機" }).waitFor();
   await page.getByRole("button", { name: "一般設定" }).click();
   await page
@@ -212,12 +298,14 @@ async function check(browser, platform, width, height) {
     .click();
   await kb.press("Escape");
   await designs.waitFor();
-  await page.getByRole("button", { name: "屈伸弹簧" }).waitFor();
+  await title("屈伸弹簧").waitFor();
   assert.deepEqual(await calls(), [tap]);
   assert.equal(await page.evaluate(() => document.documentElement.lang), "zh-CN");
   await page.evaluate(() => localStorage.setItem("keyboard-design", "ocean"));
+  await page.evaluate(() => localStorage.setItem("keyboard-layout", "invalid"));
   await page.reload();
   await board.waitFor();
+  assert.equal(await caps.count(), standard);
   await page.evaluate(() => document.fonts.ready);
   assert.equal(await board.getAttribute("data-design"), "classic");
   await designs.press("Enter");

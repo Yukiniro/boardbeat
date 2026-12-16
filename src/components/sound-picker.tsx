@@ -1,14 +1,7 @@
 import type { CSSProperties } from "react";
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  KeyboardIcon,
-} from "lucide-react";
-import { Dialog, RadioGroup } from "radix-ui";
+import { ChevronLeftIcon, ChevronRightIcon, KeyboardIcon } from "lucide-react";
+import { RadioGroup } from "radix-ui";
 
-import { PanelDialog } from "@/components/panel-dialog";
 import type { PackInfo } from "@/lib/boardbeat";
 import { packLine, packName, t, type Locale } from "@/lib/i18n";
 
@@ -30,11 +23,6 @@ const images = import.meta.glob<string>("../assets/keycaps/*.webp", {
 
 function toneColor(id: string) {
   return colors.get(id) ?? "#758094";
-}
-
-function packType(locale: Locale, pack: PackInfo) {
-  const line = packLine(locale, pack);
-  return line?.includes(" · ") ? line.split(" · ")[0] : null;
 }
 
 export function SoundPicker({
@@ -100,43 +88,7 @@ export function SoundPicker({
           <ChevronRightIcon size={20} />
         </button>
       </div>
-      <PanelDialog
-        locale={locale}
-        title={t(locale, "tone")}
-        trigger={
-          <button className="tone-name" title={t(locale, "tone")}>
-            <span className="truncate">{name}</span>
-            <ChevronDownIcon size={19} className="shrink-0 text-muted-foreground" />
-          </button>
-        }
-      >
-        <div className="divide-y">
-          {options.map((option) => (
-            <Dialog.Close key={option.id} asChild>
-              <button
-                className="flex w-full items-center gap-3 rounded-md px-2 py-2.5 text-left hover:bg-muted"
-                aria-pressed={option.id === pack.id}
-                onClick={() => onSelect(option.id)}
-              >
-                <span
-                  className="size-3 shrink-0 rounded-full"
-                  style={{ background: toneColor(option.id) }}
-                />
-                <span className="min-w-0 flex-1 truncate font-medium">
-                  {packName(locale, option)}
-                </span>
-                <span className="truncate text-xs text-muted-foreground">
-                  {packType(locale, option)}
-                </span>
-                <CheckIcon
-                  size={16}
-                  className={option.id === pack.id ? "text-blue-500" : "invisible"}
-                />
-              </button>
-            </Dialog.Close>
-          ))}
-        </div>
-      </PanelDialog>
+      <h2 className="tone-name truncate">{name}</h2>
       <p className="tone-description" aria-live="polite" aria-atomic="true">
         <span className="sr-only">{name} </span>
         {packLine(locale, pack)}

@@ -247,11 +247,7 @@ button:focus-visible {
   }
 }
 .tone-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 6px auto 3px;
-  max-width: 100%;
+  margin: 6px 0 3px;
   font-size: clamp(25px, 4.1svh, 31px);
   letter-spacing: -0.04em;
   font-weight: 650;
@@ -330,7 +326,12 @@ button:focus-visible {
   outline: 2px solid var(--control);
   outline-offset: 2px;
 }
-.keyboard-preview .keyboard {
+/* Reserve the standard keybed height so changing layouts keeps the menus in place. */
+.keyboard-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  height: 185px;
   margin-top: clamp(7px, calc(4svh - 17px), 14px);
 }
 @media (max-height: 665px), (max-width: 410px) {
@@ -453,7 +454,8 @@ button:focus-visible {
   .keyboard-preview h2 {
     font-size: 15px;
   }
-  .keyboard-preview .keyboard {
+  .keyboard-stage {
+    height: min(45.8cqw, 100svh - 92px);
     margin-top: 17px;
   }
 }
