@@ -247,11 +247,7 @@ button:focus-visible {
   }
 }
 .tone-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 6px auto 3px;
-  max-width: 100%;
+  margin: 6px 0 3px;
   font-size: clamp(25px, 4.1svh, 31px);
   letter-spacing: -0.04em;
   font-weight: 650;

@@ -130,10 +130,14 @@ async function check(browser, platform, width, height) {
     await calls(),
     packs.slice(1).map(() => tap),
   );
-  await page.getByRole("button", { name: "打字机" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: /MX Blue/ }).click();
-  await dialog.waitFor({ state: "hidden" });
+  const title = (name) => page.getByRole("heading", { name, exact: true });
+  assert.equal(await page.getByRole("button", { name: "打字机", exact: true }).count(), 0);
+  await title("打字机").click();
+  assert.equal(await dialog.count(), 0);
+  assert.deepEqual(await calls(), []);
+  await tone.getByRole("radio", { name: "MX Blue" }).click();
+  await title("MX Blue").waitFor();
   assert.deepEqual(await calls(), [tap]);
   assert(await tone.getByRole("radio", { name: "MX Blue" }).isChecked());
   assert.equal(await page.getByText("BoardBeat", { exact: true }).count(), 0);
@@ -274,7 +278,7 @@ async function check(browser, platform, width, height) {
   await checkStyles("Keyboard style", "Classic", "Slim");
   assert.equal(await page.getByRole("button", { name: /Keyboard layout/ }).count(), 1);
   assert.equal(await page.evaluate(() => document.documentElement.lang), "en");
-  await page.getByRole("button", { name: "Buckling Spring" }).waitFor();
+  await title("Buckling Spring").waitFor();
   await page.getByRole("radio", { name: "Typewriter" }).waitFor();
   await page.getByRole("button", { name: "Preferences" }).click();
   await page
@@ -285,7 +289,7 @@ async function check(browser, platform, width, height) {
   await checkStyles("鍵盤外觀", "經典", "輕薄");
   assert.equal(await page.getByRole("button", { name: /鍵盤配列/ }).count(), 1);
   assert.equal(await page.evaluate(() => document.documentElement.lang), "zh-TW");
-  await page.getByRole("button", { name: "屈伸彈簧" }).waitFor();
+  await title("屈伸彈簧").waitFor();
   await page.getByRole("radio", { name: "打字機" }).waitFor();
   await page.getByRole("button", { name: "一般設定" }).click();
   await page
@@ -294,7 +298,7 @@ async function check(browser, platform, width, height) {
     .click();
   await kb.press("Escape");
   await designs.waitFor();
-  await page.getByRole("button", { name: "屈伸弹簧" }).waitFor();
+  await title("屈伸弹簧").waitFor();
   assert.deepEqual(await calls(), [tap]);
   assert.equal(await page.evaluate(() => document.documentElement.lang), "zh-CN");
   await page.evaluate(() => localStorage.setItem("keyboard-design", "ocean"));
