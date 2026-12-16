@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use tauri::LogicalSize;
 
 use crate::i18n::LocalePreference;
 
@@ -13,11 +14,19 @@ pub struct Settings {
     pub paused: bool,
     pub pack: String,
     pub locale: LocalePreference,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window_size: Option<LogicalSize<u32>>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { volume: 0.6, paused: false, pack: DEFAULT_PACK.to_owned(), locale: LocalePreference::System }
+        Settings {
+            volume: 0.6,
+            paused: false,
+            pack: DEFAULT_PACK.to_owned(),
+            locale: LocalePreference::System,
+            window_size: None,
+        }
     }
 }
 
@@ -76,6 +85,17 @@ mod tests {
         let settings = load("no-locale", r#"{ "volume": 0.3, "paused": true, "pack": "mx-red" }"#);
         assert_eq!((settings.volume, settings.paused, settings.pack.as_str()), (0.3, true, "mx-red"));
         assert_eq!(settings.locale, LocalePreference::System);
+        assert_eq!(settings.window_size, None);
+    }
+
+    #[test]
+    fn window_size_round_trips_in_logical_pixels() {
+        let dir = temp_dir("window-size");
+        let file = SettingsFile::new(&dir);
+        let size = Some(LogicalSize::new(1152, 540));
+        file.save(&Settings { window_size: size, ..Settings::default() });
+        assert_eq!(file.load().window_size, size);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

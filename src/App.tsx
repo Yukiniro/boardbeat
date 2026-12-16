@@ -99,110 +99,117 @@ export default function App() {
 
   return (
     <Shell>
-      <div>
-        <header className="flex items-center gap-4">
-          <label htmlFor="sound-enabled" className="mr-auto text-[15px] font-semibold">
-            {t(locale, "sound")}
-          </label>
-          <PanelDialog
-            locale={locale}
-            title={t(locale, "preferences")}
-            trigger={
-              <Button
-                variant="ghost"
-                size="icon"
-                title={t(locale, "preferences")}
-                aria-label={t(locale, "preferences")}
-                className="text-muted-foreground"
-              >
-                <SlidersHorizontalIcon className="size-[18px]" />
-              </Button>
-            }
-          >
-            <label className="flex items-center justify-between gap-4">
-              <span className="text-sm font-medium">{t(locale, "launchAtLogin")}</span>
-              <Switch
-                checked={status.autostart}
-                onCheckedChange={(on) => run(() => boardbeat.setAutostart(on))}
-                aria-label={t(locale, "launchAtLogin")}
-              />
+      <div className="sound-controls">
+        <div>
+          <header className="flex items-center gap-4">
+            <label htmlFor="sound-enabled" className="mr-auto text-[15px] font-semibold">
+              {t(locale, "sound")}
             </label>
-
-            <ThemeSetting locale={locale} />
-            <LanguageSetting
+            <PanelDialog
               locale={locale}
-              preference={status.localePreference}
-              onChange={(preference) => run(() => boardbeat.setLocale(preference))}
-            />
-          </PanelDialog>
-          <Switch
-            id="sound-enabled"
-            checked={enabled}
-            onCheckedChange={(on) => run(() => boardbeat.setPaused(!on))}
-            aria-label={t(locale, "soundSwitch")}
-          />
-        </header>
-        {issue && (
-          <PanelDialog
-            locale={locale}
-            title={t(locale, "details")}
-            trigger={
-              <button className="issue">
-                <span>{t(locale, issue)}</span>
-                <span className="shrink-0 font-medium text-blue-600 dark:text-blue-300">
-                  {t(locale, "details")}
-                </span>
-              </button>
-            }
-          >
-            <InputNotice status={status} onAction={run} />
+              title={t(locale, "preferences")}
+              trigger={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  title={t(locale, "preferences")}
+                  aria-label={t(locale, "preferences")}
+                  className="text-muted-foreground"
+                >
+                  <SlidersHorizontalIcon className="size-[18px]" />
+                </Button>
+              }
+            >
+              <label className="flex items-center justify-between gap-4">
+                <span className="text-sm font-medium">{t(locale, "launchAtLogin")}</span>
+                <Switch
+                  checked={status.autostart}
+                  onCheckedChange={(on) => run(() => boardbeat.setAutostart(on))}
+                  aria-label={t(locale, "launchAtLogin")}
+                />
+              </label>
 
-            {status.audio.state === "unavailable" && (
-              <Alert variant="destructive">
-                <VolumeXIcon />
-                <AlertTitle>{t(locale, "noAudio")}</AlertTitle>
-                <AlertDescription>
-                  {t(locale, "noAudioDetail")}
-                  <span className="block text-xs opacity-80">{status.audio.message}</span>
-                </AlertDescription>
-              </Alert>
-            )}
-          </PanelDialog>
-        )}
-        {error && (
-          <p role="alert" className="text-xs text-destructive">
-            {error}
-          </p>
-        )}
-      </div>
-      <SoundPicker pack={status.pack} packs={status.packs} locale={locale} onSelect={selectPack} />
-      <div className="volume-control">
-        {enabled ? (
-          <>
-            {shownVolume > 0 ? <Volume2Icon size={18} /> : <VolumeXIcon size={18} />}
-            <Slider
-              value={[shownVolume * 100]}
-              max={100}
-              step={1}
-              aria-label={t(locale, "volume")}
-              onValueChange={([v]) => {
-                dragging.current = true;
-                setVolume(v / 100);
-                run(() => boardbeat.setVolume(v / 100));
-              }}
-              onValueCommit={() => {
-                dragging.current = false;
-              }}
+              <ThemeSetting locale={locale} />
+              <LanguageSetting
+                locale={locale}
+                preference={status.localePreference}
+                onChange={(preference) => run(() => boardbeat.setLocale(preference))}
+              />
+            </PanelDialog>
+            <Switch
+              id="sound-enabled"
+              checked={enabled}
+              onCheckedChange={(on) => run(() => boardbeat.setPaused(!on))}
+              aria-label={t(locale, "soundSwitch")}
             />
-            <span className="w-9 shrink-0 text-right font-mono text-xs font-semibold tabular-nums">
-              {Math.round(shownVolume * 100)}%
+          </header>
+          {issue && (
+            <PanelDialog
+              locale={locale}
+              title={t(locale, "details")}
+              trigger={
+                <button className="issue">
+                  <span>{t(locale, issue)}</span>
+                  <span className="shrink-0 font-medium text-blue-600 dark:text-blue-300">
+                    {t(locale, "details")}
+                  </span>
+                </button>
+              }
+            >
+              <InputNotice status={status} onAction={run} />
+
+              {status.audio.state === "unavailable" && (
+                <Alert variant="destructive">
+                  <VolumeXIcon />
+                  <AlertTitle>{t(locale, "noAudio")}</AlertTitle>
+                  <AlertDescription>
+                    {t(locale, "noAudioDetail")}
+                    <span className="block text-xs opacity-80">{status.audio.message}</span>
+                  </AlertDescription>
+                </Alert>
+              )}
+            </PanelDialog>
+          )}
+          {error && (
+            <p role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
+          )}
+        </div>
+        <SoundPicker
+          pack={status.pack}
+          packs={status.packs}
+          locale={locale}
+          onSelect={selectPack}
+        />
+        <div className="volume-control">
+          {enabled ? (
+            <>
+              {shownVolume > 0 ? <Volume2Icon size={18} /> : <VolumeXIcon size={18} />}
+              <Slider
+                value={[shownVolume * 100]}
+                max={100}
+                step={1}
+                aria-label={t(locale, "volume")}
+                onValueChange={([v]) => {
+                  dragging.current = true;
+                  setVolume(v / 100);
+                  run(() => boardbeat.setVolume(v / 100));
+                }}
+                onValueCommit={() => {
+                  dragging.current = false;
+                }}
+              />
+              <span className="w-9 shrink-0 text-right font-mono text-xs font-semibold tabular-nums">
+                {Math.round(shownVolume * 100)}%
+              </span>
+            </>
+          ) : (
+            <span className="mx-auto text-xs text-muted-foreground">
+              {t(locale, shownVolume ? "previewOnly" : "volumeZero")}
             </span>
-          </>
-        ) : (
-          <span className="mx-auto text-xs text-muted-foreground">
-            {t(locale, shownVolume ? "previewOnly" : "volumeZero")}
-          </span>
-        )}
+          )}
+        </div>
       </div>
       <section className="keyboard-preview">
         <Keyboard
