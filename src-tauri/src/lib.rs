@@ -514,10 +514,10 @@ mod tests {
 
     #[test]
     fn bundled_pack_labels_follow_the_locale() {
-        let blue = pack("mx-blue", "MX Blue", Some("青轴 · 清脆的咔嗒声，段落感明显"));
-        assert_eq!(pack_label(Locale::ZhCn, &blue), "MX Blue — 青轴 · 清脆的咔嗒声，段落感明显");
-        assert_eq!(pack_label(Locale::ZhTw, &blue), "MX Blue — 青軸 · 清脆的咔嗒聲，段落感明顯");
-        assert_eq!(pack_label(Locale::En, &blue), "MX Blue — Clicky · Bright click, strong tactility");
+        let blue = pack("mx-blue", "Ignored", Some("fallback"));
+        assert_eq!(pack_label(Locale::ZhCn, &blue), "青轴 — 咔嗒 · 清脆，段落声明显");
+        assert_eq!(pack_label(Locale::ZhTw, &blue), "青軸 — 咔嗒 · 清脆，段落聲明顯");
+        assert_eq!(pack_label(Locale::En, &blue), "MX Blue — Click · Bright and crisp");
     }
 
     #[test]
@@ -525,8 +525,8 @@ mod tests {
         let spring = pack("buckling-spring", "Buckling Spring", None);
         let typewriter = pack("typewriter", "Typewriter", None);
         for (locale, spring_name, typewriter_name) in [
-            (Locale::ZhCn, "屈伸弹簧", "打字机"),
-            (Locale::ZhTw, "屈伸彈簧", "打字機"),
+            (Locale::ZhCn, "屈曲弹簧", "打字机"),
+            (Locale::ZhTw, "屈曲彈簧", "打字機"),
             (Locale::En, "Buckling Spring", "Typewriter"),
         ] {
             assert!(pack_label(locale, &spring).starts_with(&format!("{spring_name} — ")));
