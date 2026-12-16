@@ -1,8 +1,15 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
-const packs = ["blue", "black", "brown", "red"].map((name) =>
-  require(`../sounds/mx-${name}/pack.json`),
-);
+const packs = [
+  "mx-blue",
+  "alps-orange",
+  "buckling-spring",
+  "hhkb-topre",
+  "mx-black",
+  "mx-brown",
+  "mx-red",
+  "typewriter",
+].map((id) => require(`../sounds/${id}/pack.json`));
 
 async function check(browser, platform, width, height) {
   const page = await browser.newPage({ viewport: { width, height } });
@@ -21,6 +28,12 @@ async function check(browser, platform, width, height) {
         localePreference: "zh-CN",
       };
       window.previews = [];
+      window.selectFromTray = (id) => {
+        status.pack = packs.find((p) => p.id === id);
+      };
+      window.setAudioState = (state) => {
+        status.audio = { state };
+      };
       window.setInputState = (state) => {
         status.input = { state };
       };
@@ -35,6 +48,7 @@ async function check(browser, platform, width, height) {
             return;
           }
           if (cmd === "set_pack") status.pack = packs.find((p) => p.id === args.id);
+          if (cmd === "set_autostart") status.autostart = args.enabled;
           if (cmd === "set_volume") status.volume = args.volume;
           if (cmd === "set_paused") status.paused = args.paused;
           if (cmd === "set_locale") {
@@ -47,7 +61,7 @@ async function check(browser, platform, width, height) {
     },
     { platform, packs },
   );
-  await page.goto("http://127.0.0.1:5391");
+  await page.goto(process.env.BOARDBEAT_TEST_URL ?? "http://127.0.0.1:5391");
   const board = page.getByRole("toolbar", { name: "键盘试听" });
   const key = (code) => board.getByRole("button", { name: code, exact: true });
   const calls = () => page.evaluate(() => window.previews.splice(0));
@@ -66,12 +80,41 @@ async function check(browser, platform, width, height) {
   const slider = page.getByRole("slider", { name: "音量" });
   const toggle = await sound.boundingBox();
   const volume = await slider.boundingBox();
-  assert.equal(
-    toggle.x,
-    (await page.getByRole("switch", { name: "开机自动启动" }).boundingBox()).x,
+  assert(toggle.x > width / 2 && toggle.y < volume.y);
+  const tone = page.getByRole("radiogroup", { name: "音色" });
+  const tap = { key: "KeyG", edge: "tap" };
+  assert.equal(await tone.getByRole("radio").count(), packs.length);
+  await page.getByRole("button", { name: "上一个音色" }).click();
+  assert(await tone.getByRole("radio", { name: "打字机" }).isChecked());
+  await page.getByRole("button", { name: "下一个音色" }).click();
+  assert(await tone.getByRole("radio", { name: "MX Blue" }).isChecked());
+  await page.getByRole("button", { name: "试听当前音色" }).click();
+  await page.keyboard.press("Space");
+  assert.deepEqual(await calls(), [tap, tap, tap]);
+  const sources = new Set();
+  for (const radio of await tone.getByRole("radio").all()) {
+    if (!(await radio.isChecked())) await radio.click();
+    assert(await radio.isChecked());
+    sources.add(
+      await page.locator(".keycap img").evaluate(async (img) => {
+        await img.decode();
+        return img.currentSrc;
+      }),
+    );
+  }
+  await page.keyboard.press("ArrowRight");
+  assert(await tone.getByRole("radio", { name: "打字机" }).isChecked());
+  assert.equal(sources.size, packs.length);
+  assert.deepEqual(
+    await calls(),
+    packs.slice(1).map(() => tap),
   );
-  assert(toggle.x > volume.x + volume.width);
-  assert(Math.abs(toggle.y + toggle.height / 2 - volume.y - volume.height / 2) < 1);
+  await page.getByRole("button", { name: "打字机" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /MX Blue/ }).click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual(await calls(), [tap]);
+  assert(await tone.getByRole("radio", { name: "MX Blue" }).isChecked());
   assert.equal(await page.getByText("BoardBeat", { exact: true }).count(), 0);
   const bounds = await board.boundingBox();
   assert(bounds.x >= 0 && bounds.x + bounds.width <= width && bounds.y + bounds.height <= height);
@@ -93,41 +136,83 @@ async function check(browser, platform, width, height) {
   );
 
   const kb = page.keyboard;
-  const designs = page.getByRole("radiogroup", { name: "键盘外观" });
-  assert.equal(await designs.getByRole("radio").count(), 2);
+  const designs = page.getByRole("button", { name: /键盘外观/ });
+  const menu = page.getByRole("menu");
+  const option = (name) => menu.getByRole("menuitemradio", { name, exact: true });
+  async function checkStyles(label, classic, slim) {
+    await page.getByRole("button", { name: new RegExp(label) }).click();
+    await menu.waitFor();
+    assert.equal(await menu.getByRole("menuitemradio").count(), 2);
+    assert(await option(classic).isChecked());
+    assert(!(await option(slim).isChecked()));
+    const box = await menu.boundingBox();
+    assert(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height);
+    await kb.press("Escape");
+    await menu.waitFor({ state: "hidden" });
+  }
+  await checkStyles("键盘外观", "经典", "轻薄");
+  await tone.getByRole("radio", { name: "屈伸弹簧" }).click();
+  const preferences = page.getByRole("button", { name: "通用设置" });
+  await preferences.click();
+  const login = dialog.getByRole("switch", { name: "开机自动启动" });
+  await login.click();
+  assert(await login.isChecked());
   await page
     .getByRole("radiogroup", { name: "语言" })
     .getByRole("radio", { name: "English" })
     .click();
-  const englishDesigns = page.getByRole("radiogroup", { name: "Keyboard style" });
-  await englishDesigns.getByRole("radio", { name: "Classic" }).waitFor();
-  await englishDesigns.getByRole("radio", { name: "Slim" }).waitFor();
+  await kb.press("Escape");
+  await checkStyles("Keyboard style", "Classic", "Slim");
   assert.equal(await page.evaluate(() => document.documentElement.lang), "en");
+  await page.getByRole("button", { name: "Buckling Spring" }).waitFor();
+  await page.getByRole("radio", { name: "Typewriter" }).waitFor();
+  await page.getByRole("button", { name: "Preferences" }).click();
   await page
     .getByRole("radiogroup", { name: "Language" })
     .getByRole("radio", { name: "繁體中文" })
     .click();
-  const traditionalDesigns = page.getByRole("radiogroup", { name: "鍵盤外觀" });
-  await traditionalDesigns.getByRole("radio", { name: "經典" }).waitFor();
-  await traditionalDesigns.getByRole("radio", { name: "輕薄" }).waitFor();
+  await kb.press("Escape");
+  await checkStyles("鍵盤外觀", "經典", "輕薄");
   assert.equal(await page.evaluate(() => document.documentElement.lang), "zh-TW");
+  await page.getByRole("button", { name: "屈伸彈簧" }).waitFor();
+  await page.getByRole("radio", { name: "打字機" }).waitFor();
+  await page.getByRole("button", { name: "一般設定" }).click();
   await page
     .getByRole("radiogroup", { name: "語言" })
-    .getByRole("radio", { name: "简体中文" })
+    .getByRole("radio", { name: "跟隨系統" })
     .click();
+  await kb.press("Escape");
   await designs.waitFor();
+  await page.getByRole("button", { name: "屈伸弹簧" }).waitFor();
+  assert.deepEqual(await calls(), [tap]);
   assert.equal(await page.evaluate(() => document.documentElement.lang), "zh-CN");
   await page.evaluate(() => localStorage.setItem("keyboard-design", "ocean"));
   await page.reload();
   await board.waitFor();
   await page.evaluate(() => document.fonts.ready);
-  assert(await designs.getByRole("radio", { name: "经典" }).isChecked());
+  assert.equal(await board.getAttribute("data-design"), "classic");
+  await designs.press("Enter");
+  await option("经典").waitFor();
+  await kb.press("End");
+  await kb.press("Escape");
+  await menu.waitFor({ state: "hidden" });
+  await page.locator('[aria-haspopup="menu"]:focus').waitFor();
+  assert.equal(await board.getAttribute("data-design"), "classic");
+  await designs.click();
+  await menu.waitFor();
+  await page.mouse.move(3, 3, { steps: 3 });
+  await page.mouse.click(3, 3);
+  await menu.waitFor({ state: "hidden" });
   const finishes = new Set();
   await kb.down("a");
   for (const name of ["经典", "轻薄"]) {
-    await designs.getByText(name, { exact: true }).click();
-    await kb.press("ArrowRight");
-    assert(await designs.getByRole("radio", { name }).isChecked());
+    await designs.click();
+    await option(name).click();
+    await menu.waitFor({ state: "hidden" });
+    await kb.press("ArrowDown");
+    await kb.press("Space");
+    assert(!(await menu.isVisible()));
+    assert((await designs.innerText()).includes(name));
     assert(await pressed("KeyA"));
     assert.deepEqual(await positions(), before);
     finishes.add(
@@ -141,11 +226,14 @@ async function check(browser, platform, width, height) {
   assert.deepEqual(await calls(), []);
   await page.reload();
   await board.waitFor();
-  const slim = designs.getByRole("radio", { name: "轻薄" });
-  assert(await slim.isChecked());
-  await slim.focus();
-  await kb.press("ArrowRight");
-  assert(await designs.getByRole("radio", { name: "经典" }).isChecked());
+  assert.equal(await board.getAttribute("data-design"), "slim");
+  await designs.press("Enter");
+  assert(await option("轻薄").isChecked());
+  await kb.press("Home");
+  await kb.press("Enter");
+  await menu.waitFor({ state: "hidden" });
+  assert.equal(await board.getAttribute("data-design"), "classic");
+  assert.deepEqual(await calls(), []);
   await key("Escape").focus();
   for (const code of ["MetaLeft", "ShiftRight", "a", "a"]) await kb.down(code);
   for (const code of ["MetaLeft", "ShiftRight", "KeyA"]) assert(await pressed(code));
@@ -225,7 +313,7 @@ async function check(browser, platform, width, height) {
   );
   await kb.up("Space");
   assert.deepEqual(await calls(), []);
-  await page.getByText("MX Red", { exact: true }).click();
+  await tone.getByRole("radio", { name: "MX Red" }).click();
   await slider.press("ArrowLeft");
   await page.getByText("59%", { exact: true }).waitFor();
   await sound.click();
@@ -233,9 +321,11 @@ async function check(browser, platform, width, height) {
   assert.equal(await page.getByText("59%", { exact: true }).count(), 0);
   assert.deepEqual(await sound.boundingBox(), toggle);
   assert.deepEqual(await board.boundingBox(), bounds);
+  await page.getByRole("button", { name: "试听当前音色" }).click();
   await key("KeyL").click();
   assert.deepEqual(await calls(), [
-    { key: "KeyG", edge: "tap" },
+    tap,
+    tap,
     { key: "KeyL", edge: "down" },
     { key: "KeyL", edge: "up" },
   ]);
@@ -244,6 +334,10 @@ async function check(browser, platform, width, height) {
   assert.equal(await slider.getAttribute("aria-valuenow"), "59");
   if (platform === "macos") {
     await page.evaluate(() => window.setInputState("needsPermission"));
+    const details = page.getByRole("button", { name: /查看详情/ });
+    await details.waitFor();
+    assert(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight));
+    await details.click();
     const notice = page.getByRole("alert");
     await notice.getByRole("button", { name: "当前运行的应用" }).click();
     assert(await page.evaluate(() => window.revealed));
@@ -251,6 +345,17 @@ async function check(browser, platform, width, height) {
     assert(await notice.isVisible());
     await page.evaluate(() => window.setInputState("running"));
     await notice.waitFor({ state: "hidden", timeout: 3000 });
+  }
+  if (height === 760) {
+    await page.evaluate(() => {
+      window.selectFromTray("hhkb-topre");
+      window.setAudioState("unavailable");
+    });
+    await page.getByRole("button", { name: /找不到可用的音频输出/ }).click();
+    await dialog.getByRole("alert").waitFor();
+    await kb.press("Escape");
+    assert(await tone.getByRole("radio", { name: "HHKB Topre" }).isChecked());
+    assert.deepEqual(await calls(), []);
   }
   await page.close();
   console.log(`${platform} ${width}x${height} OK`);
@@ -260,6 +365,7 @@ async function check(browser, platform, width, height) {
   const browser = await chromium.launch({ channel: "chrome" });
   try {
     for (const platform of ["macos", "windows"]) {
+      await check(browser, platform, 440, 760);
       await check(browser, platform, 440, 600);
       await check(browser, platform, 380, 600);
     }

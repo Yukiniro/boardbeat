@@ -1,26 +1,38 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { KeyboardIcon, LoaderCircleIcon, ShieldAlertIcon, VolumeXIcon } from "lucide-react";
+import {
+  KeyboardIcon,
+  LoaderCircleIcon,
+  ShieldAlertIcon,
+  SlidersHorizontalIcon,
+  Volume2Icon,
+  VolumeXIcon,
+} from "lucide-react";
 
 import { Keyboard } from "@/components/keyboard";
+import { PanelDialog } from "@/components/panel-dialog";
+import { SoundPicker } from "@/components/sound-picker";
 import { LanguageSetting, ThemeSetting } from "@/components/theme-setting";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { boardbeat, type PackInfo, type Status } from "@/lib/boardbeat";
-import { packLine, t, type Locale } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
+import { boardbeat, type Status } from "@/lib/boardbeat";
+import { initialLocale, t } from "@/lib/i18n";
 
 const POLL_MS = 1000;
+const inputIssue = {
+  running: null,
+  needsPermission: "permissionHint",
+  unsupported: "unsupportedTitle",
+  failed: "listenFailed",
+} as const;
 
 export default function App() {
   const [status, setStatus] = useState<Status | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [volume, setVolume] = useState<number | null>(null);
   const dragging = useRef(false);
-  const locale = status?.locale ?? "zh-CN";
+  const locale = status?.locale ?? initialLocale(navigator.language);
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -77,14 +89,97 @@ export default function App() {
   const enabled = !status.paused;
   const shownVolume = volume ?? status.volume;
 
+  const issue = status.audio.state === "unavailable" ? "noAudio" : inputIssue[status.input.state];
+
+  const selectPack = (id: string) =>
+    run(async () => {
+      if (id !== status.pack.id) apply(await boardbeat.setPack(id));
+      await boardbeat.preview("KeyG", "tap");
+    });
+
   return (
     <Shell>
-      <header className="flex items-center gap-3 text-sm font-medium">
-        <label htmlFor="sound-enabled" className="shrink-0">
-          {t(locale, "sound")}
-        </label>
-        {enabled && (
+      <div>
+        <header className="flex items-center gap-4">
+          <label htmlFor="sound-enabled" className="mr-auto text-[15px] font-semibold">
+            {t(locale, "sound")}
+          </label>
+          <PanelDialog
+            locale={locale}
+            title={t(locale, "preferences")}
+            trigger={
+              <Button
+                variant="ghost"
+                size="icon"
+                title={t(locale, "preferences")}
+                aria-label={t(locale, "preferences")}
+                className="text-muted-foreground"
+              >
+                <SlidersHorizontalIcon className="size-[18px]" />
+              </Button>
+            }
+          >
+            <label className="flex items-center justify-between gap-4">
+              <span className="text-sm font-medium">{t(locale, "launchAtLogin")}</span>
+              <Switch
+                checked={status.autostart}
+                onCheckedChange={(on) => run(() => boardbeat.setAutostart(on))}
+                aria-label={t(locale, "launchAtLogin")}
+              />
+            </label>
+
+            <ThemeSetting locale={locale} />
+            <LanguageSetting
+              locale={locale}
+              preference={status.localePreference}
+              onChange={(preference) => run(() => boardbeat.setLocale(preference))}
+            />
+          </PanelDialog>
+          <Switch
+            id="sound-enabled"
+            checked={enabled}
+            onCheckedChange={(on) => run(() => boardbeat.setPaused(!on))}
+            aria-label={t(locale, "soundSwitch")}
+          />
+        </header>
+        {issue && (
+          <PanelDialog
+            locale={locale}
+            title={t(locale, "details")}
+            trigger={
+              <button className="issue">
+                <span>{t(locale, issue)}</span>
+                <span className="shrink-0 font-medium text-blue-600 dark:text-blue-300">
+                  {t(locale, "details")}
+                </span>
+              </button>
+            }
+          >
+            <InputNotice status={status} onAction={run} />
+
+            {status.audio.state === "unavailable" && (
+              <Alert variant="destructive">
+                <VolumeXIcon />
+                <AlertTitle>{t(locale, "noAudio")}</AlertTitle>
+                <AlertDescription>
+                  {t(locale, "noAudioDetail")}
+                  <span className="block text-xs opacity-80">{status.audio.message}</span>
+                </AlertDescription>
+              </Alert>
+            )}
+          </PanelDialog>
+        )}
+        {error && (
+          <p role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
+      <SoundPicker pack={status.pack} packs={status.packs} locale={locale} onSelect={selectPack} />
+      <div className="volume-control">
+        {enabled ? (
           <>
+            {shownVolume > 0 ? <Volume2Icon size={18} /> : <VolumeXIcon size={18} />}
             <Slider
               value={[shownVolume * 100]}
               max={100}
@@ -99,113 +194,30 @@ export default function App() {
                 dragging.current = false;
               }}
             />
-            <span className="w-10 shrink-0 text-right font-normal tabular-nums text-muted-foreground">
+            <span className="w-9 shrink-0 text-right font-mono text-xs font-semibold tabular-nums">
               {Math.round(shownVolume * 100)}%
             </span>
           </>
+        ) : (
+          <span className="mx-auto text-xs text-muted-foreground">
+            {t(locale, shownVolume ? "previewOnly" : "volumeZero")}
+          </span>
         )}
-        <Switch
-          id="sound-enabled"
-          className="ml-auto"
-          checked={enabled}
-          onCheckedChange={(on) => run(() => boardbeat.setPaused(!on))}
-          aria-label={t(locale, "soundSwitch")}
-        />
-      </header>
-
-      <InputNotice status={status} onAction={run} />
-
-      {status.audio.state === "unavailable" && (
-        <Alert variant="destructive">
-          <VolumeXIcon />
-          <AlertTitle>{t(locale, "noAudio")}</AlertTitle>
-          <AlertDescription>
-            {t(locale, "noAudioDetail")}
-            <span className="block text-xs opacity-80">{status.audio.message}</span>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      <label className="flex items-center justify-between gap-4">
-        <span className="text-sm font-medium">{t(locale, "launchAtLogin")}</span>
-        <Switch
-          checked={status.autostart}
-          onCheckedChange={(on) => run(() => boardbeat.setAutostart(on))}
-          aria-label={t(locale, "launchAtLogin")}
-        />
-      </label>
-
-      <Separator />
-
-      <section className="space-y-2">
-        <h2 className="text-sm font-medium">{t(locale, "tone")}</h2>
-        <RadioGroup
-          value={status.pack.id}
-          onValueChange={(id) =>
-            run(async () => {
-              const next = await boardbeat.setPack(id);
-              await boardbeat.preview("KeyG", "tap");
-              return next;
-            })
-          }
-          className="grid-cols-2 gap-2"
-          aria-label={t(locale, "tone")}
-        >
-          {status.packs.map((pack) => (
-            <label
-              key={pack.id}
-              title={[pack.name, packLine(locale, pack)].filter(Boolean).join(" — ")}
-              className={cn(
-                "flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-1.5 transition-colors hover:bg-muted/50",
-                pack.id === status.pack.id && "border-primary bg-muted/60",
-              )}
-            >
-              <RadioGroupItem value={pack.id} />
-              <span className="min-w-0 truncate text-sm font-medium">{pack.name}</span>
-              {/* A type that does not fit beside the name wraps onto a clipped second line. */}
-              <span className="flex h-4 min-w-0 flex-1 basis-0 flex-wrap justify-end overflow-hidden text-xs text-muted-foreground">
-                <span className="h-4 w-0" />
-                <span className="whitespace-nowrap">{kind(locale, pack)}</span>
-              </span>
-            </label>
-          ))}
-        </RadioGroup>
-      </section>
-
-      <Separator />
-
-      <section className="space-y-2">
+      </div>
+      <section className="keyboard-preview">
         <Keyboard
           platform={status.platform}
           locale={locale}
           live={listening && enabled}
           onError={setError}
         />
-        {error && (
-          <p role="alert" className="text-xs text-destructive">
-            {error}
-          </p>
-        )}
       </section>
-
-      <Separator />
-
-      <ThemeSetting locale={locale} />
-      <LanguageSetting
-        locale={locale}
-        preference={status.localePreference}
-        onChange={(preference) => run(() => boardbeat.setLocale(preference))}
-      />
     </Shell>
   );
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <main className="mx-auto flex min-h-svh max-w-md flex-col justify-between gap-1.5 px-5 py-2 select-none">
-      {children}
-    </main>
-  );
+  return <main className="sound-window">{children}</main>;
 }
 
 function InputNotice({
@@ -287,9 +299,4 @@ function InputNotice({
         </Alert>
       );
   }
-}
-
-function kind(locale: Locale, pack: PackInfo): string | null {
-  const [type, ...rest] = (packLine(locale, pack) ?? "").split(" · ");
-  return rest.length ? type : null;
 }

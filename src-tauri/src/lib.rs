@@ -1,5 +1,7 @@
 mod engine;
 mod i18n;
+#[cfg(target_os = "macos")]
+mod macos_menu;
 mod settings;
 
 use std::sync::{Arc, Mutex};
@@ -99,7 +101,7 @@ impl AppState {
         i18n::resolve(self.settings.lock().unwrap().locale, self.system_locale.as_deref())
     }
 
-    fn relabel_tray(&self) {
+    fn relabel_menus(&self) {
         let paused = self.settings.lock().unwrap().paused;
         let locale = self.locale();
         let text = messages(locale);
@@ -115,6 +117,10 @@ impl AppState {
         }
         let _ = tray.open.set_text(&text.open_app_settings);
         let _ = tray.quit.set_text(&text.quit);
+        #[cfg(target_os = "macos")]
+        if let Err(error) = macos_menu::install(tray.icon.app_handle(), text) {
+            eprintln!("Could not localize the application menu: {error}");
+        }
     }
 
     fn update_settings(&self, change: impl FnOnce(&mut Settings)) -> Settings {
@@ -174,9 +180,11 @@ fn pause_label(locale: Locale, paused: bool) -> &'static str {
 }
 
 fn pack_label(locale: Locale, pack: &PackInfo) -> String {
-    match messages(locale).pack_line(pack) {
-        Some(line) => format!("{} — {line}", pack.name),
-        None => pack.name.clone(),
+    let text = messages(locale);
+    let name = text.pack_name(pack);
+    match text.pack_line(pack) {
+        Some(line) => format!("{name} — {line}"),
+        None => name.to_owned(),
     }
 }
 
@@ -244,7 +252,7 @@ fn set_pack(state: State<'_, AppState>, id: String) -> Status {
 #[tauri::command]
 fn set_locale(state: State<'_, AppState>, preference: LocalePreference) -> Status {
     state.update_settings(|s| s.locale = preference);
-    state.relabel_tray();
+    state.relabel_menus();
     state.status()
 }
 
@@ -376,7 +384,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         autostart: Mutex::new(app.autolaunch().is_enabled().unwrap_or(false)),
         tray: Tray { icon: tray, pause: pause_item, pack_menu, pack_items, open: open_item, quit: quit_item },
     });
-    app.state::<AppState>().relabel_tray();
+    app.state::<AppState>().relabel_menus();
     app.state::<AppState>().start_input();
     if !std::env::args().any(|arg| arg == AUTOSTART_ARG) {
         show_settings(app.handle());
@@ -458,6 +466,20 @@ mod tests {
         assert_eq!(pack_label(Locale::ZhCn, &blue), "MX Blue — 青轴 · 清脆的咔嗒声，段落感明显");
         assert_eq!(pack_label(Locale::ZhTw, &blue), "MX Blue — 青軸 · 清脆的咔嗒聲，段落感明顯");
         assert_eq!(pack_label(Locale::En, &blue), "MX Blue — Clicky · Bright click, strong tactility");
+    }
+
+    #[test]
+    fn generic_sound_names_follow_the_tray_language() {
+        let spring = pack("buckling-spring", "Buckling Spring", None);
+        let typewriter = pack("typewriter", "Typewriter", None);
+        for (locale, spring_name, typewriter_name) in [
+            (Locale::ZhCn, "屈伸弹簧", "打字机"),
+            (Locale::ZhTw, "屈伸彈簧", "打字機"),
+            (Locale::En, "Buckling Spring", "Typewriter"),
+        ] {
+            assert!(pack_label(locale, &spring).starts_with(&format!("{spring_name} — ")));
+            assert!(pack_label(locale, &typewriter).starts_with(&format!("{typewriter_name} — ")));
+        }
     }
 
     #[test]

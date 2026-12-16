@@ -1,9 +1,9 @@
 [data-design="classic"] {
-  --case: #c6cbd2;
+  --case: #d2d9e4;
   --top: #fff;
   --face: #f0f2f5;
-  --modifier: #dae0e7;
-  --side: #a5acb6;
+  --modifier: #e5eafa;
+  --side: #a7b1c0;
   --ink: #343c49;
   --pressed: #4067b4;
   --sheen: #ffffff38;
@@ -34,47 +34,32 @@
   --depth: 1px;
 }
 
-.keyboard-designs {
-  display: flex;
-  gap: 2px;
-}
-
-.keyboard-designs label {
+.keyboard-style {
   display: flex;
   align-items: center;
-  gap: 4px;
-  border-radius: 6px;
-  padding: 4px 6px;
-  cursor: pointer;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--muted-foreground);
+  gap: 8px;
+  height: 33px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 500;
 }
-
-.keyboard-designs label:hover {
-  background: var(--muted);
+.keyboard-style:is(:hover, [data-state="open"]) {
+  background: color-mix(in srgb, var(--surface), var(--foreground) 5%);
 }
-.keyboard-designs label:has(:checked) {
-  color: var(--foreground);
-  background: var(--muted);
-  box-shadow: inset 0 0 0 1px var(--border);
-  font-weight: 600;
+.keyboard-style[data-state="open"] svg {
+  transform: rotate(180deg);
 }
-.keyboard-designs label:has(:focus-visible) {
-  outline: 2px solid var(--ring);
-}
-
-.keyboard-designs input {
-  appearance: none;
-  width: 13px;
-  height: 12px;
-  border-radius: 3px;
-  background: linear-gradient(120deg, var(--top) 55%, var(--case) 55%);
+.style-sample {
+  width: 16px;
+  height: 13px;
+  border-radius: 4px;
+  background: linear-gradient(var(--top), var(--face));
   box-shadow:
-    inset 0 0 0 1px #0002,
-    0 1px var(--side),
-    0 0 0 1px #ffffff38;
-  cursor: inherit;
+    inset 0 0 0 1px #80899b52,
+    0 var(--depth, 3px) var(--side);
+  margin-bottom: var(--depth, 3px);
 }
 
 .keyboard {
@@ -172,6 +157,7 @@
 @media (max-width: 410px) {
   .keyboard {
     margin-inline: -10px;
+    padding-inline: 5px;
   }
 }
 

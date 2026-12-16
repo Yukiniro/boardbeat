@@ -97,18 +97,18 @@ pub fn system_locale() -> Option<String> {
     {
         windows_ui_language()
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
     {
-        let env = ["LC_ALL", "LC_MESSAGES", "LANG"]
+        // A GUI launch can inherit LC_ALL=C.UTF-8 even on a Chinese Mac.
+        // Respect the user's macOS language order, including per-app overrides.
+        objc2_foundation::NSLocale::preferredLanguages().firstObject().map(|tag| tag.to_string())
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        ["LC_ALL", "LC_MESSAGES", "LANG"]
             .into_iter()
             .filter_map(|name| std::env::var(name).ok())
-            .find(|tag| !tag.is_empty());
-        // An app opened from Finder gets no locale variables.
-        #[cfg(target_os = "macos")]
-        let env = env.or_else(|| {
-            objc2_foundation::NSLocale::preferredLanguages().firstObject().map(|tag| tag.to_string())
-        });
-        env
+            .find(|tag| !tag.is_empty())
     }
 }
 
@@ -153,6 +153,15 @@ pub fn messages(locale: Locale) -> &'static Messages {
 }
 
 impl Messages {
+    #[cfg(target_os = "macos")]
+    pub fn menu_label(&self, key: &str) -> &str {
+        &self.others[key]
+    }
+
+    pub fn pack_name<'a>(&'a self, pack: &'a PackInfo) -> &'a str {
+        self.others.get(&format!("packName.{}", pack.id)).map_or(&pack.name, String::as_str)
+    }
+
     pub fn pack_line<'a>(&'a self, pack: &'a PackInfo) -> Option<&'a str> {
         self.others.get(&format!("pack.{}", pack.id)).or(pack.description.as_ref()).map(String::as_str)
     }
@@ -164,9 +173,16 @@ mod tests {
 
     use super::*;
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_uses_the_gui_language_even_with_a_shell_locale() {
+        let preferred = objc2_foundation::NSLocale::preferredLanguages().firstObject().unwrap();
+        assert_eq!(system_locale(), Some(preferred.to_string()));
+    }
+
     #[test]
     fn chinese_system_tags_resolve_to_simplified_chinese() {
-        for tag in ["zh", "zh_CN", "zh-Hans", "zh_CN.UTF-8", "zh-SG", "zh-Hans-TW"] {
+        for tag in ["zh", "zh-Hans-CN", "zh_CN", "zh-Hans", "zh_CN.UTF-8", "zh-SG", "zh-Hans-TW"] {
             assert_eq!(resolve(LocalePreference::System, Some(tag)), Locale::ZhCn, "{tag}");
         }
     }
