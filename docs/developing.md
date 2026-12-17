@@ -119,7 +119,7 @@ pnpm release
 
 `scripts/import-keyslam-pack.py` 可以把 Keyslam 格式的音色包转成本项目的格式。MX Blue 就是这样来的。
 
-其余七个用 `scripts/slice-recording.py` 从整段打字录音里切出来。脚本找出每次按下的起音和随后较轻的回弹，并丢掉混进第二次敲击的片段。更低沉的击键分给空格，其次是回车和退格。最后一步是对齐响度。运行脚本需要 ffmpeg 和 numpy。
+整段打字录音用 `scripts/slice-recording.py` 切出来。脚本找出每次按下的起音和随后较轻的回弹，并丢掉混进第二次敲击的片段。更低沉的击键分给空格，其次是回车和退格。最后一步是对齐响度。运行脚本需要 ffmpeg 和 numpy。
 
 ```bash
 python3 scripts/slice-recording.py recording.ogg sounds/mx-brown \

@@ -4,7 +4,7 @@ BoardBeat 常驻 macOS 菜单栏和 Windows 系统托盘。你在任何应用里
 
 它只旁听键盘事件，不拦截，也不修改。原来的应用照常收到输入。它只读取哪个物理键按下或松开，不记录、不保存、不上传你输入的内容。
 
-内置八种音色，响度对齐到同一水平。中文名是青轴、茶轴、红轴、黑轴、静电容、屈曲弹簧、橘轴和打字机。英文名是 MX Blue、MX Brown、MX Red、MX Black、HHKB Topre、Buckling Spring、Alps Orange 和 Typewriter。录音来自 Freesound 上的 CC0 素材，出处在[音源](#音源)。
+播放的是机械键盘录音。不同音色的响度对齐到同一水平。录音来自 Freesound 上的 CC0 素材，出处在[音源](#音源)。
 
 ## 运行
 
@@ -95,7 +95,7 @@ CI 的 macOS 包使用临时签名。更新后可能需要重新授权，步骤�
 
 ## 音源
 
-八个内置音色都来自以 CC0 1.0 发布的 Freesound 录音。
+内置录音来自以 CC0 1.0 发布的 Freesound 录音。
 
 | 音色 | 录音 | 作者 |
 | --- | --- | --- |
@@ -108,7 +108,7 @@ CI 的 macOS 包使用临时签名。更新后可能需要重新授权，步骤�
 | 橘轴（Alps Orange） | [Typing on Apple Standard Keyboard (ALPS SKCM Orange)](https://freesound.org/s/680714/) | robni7 |
 | 打字机（Typewriter） | [Typewriter Typing 04](https://freesound.org/s/801121/) | nvmbky |
 
-MX Blue 用的是 [Keyslam 示例包](https://github.com/gumruyanzh/keyslam-packs/tree/main/examples/mx-blue)里已经切好的样本。其余七个用 `scripts/slice-recording.py` 从整段打字录音里切出。导入、切片和包格式写在[开发说明](docs/developing.md)。
+MX Blue 用的是 [Keyslam 示例包](https://github.com/gumruyanzh/keyslam-packs/tree/main/examples/mx-blue)里已经切好的样本。整段打字录音可以用 `scripts/slice-recording.py` 切成音色包。导入、切片和包格式写在[开发说明](docs/developing.md)。
 
 ## 开发
 
