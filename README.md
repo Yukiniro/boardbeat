@@ -1,12 +1,14 @@
 # BoardBeat
 
+免费开源的机械键盘音效，按下和松开各一声。灵感来自 [KuroCat](https://github.com/qianyiai/kurocat)。用 Rust 和 Tauri 写成，运行在 Windows 和 macOS。代码以 [MIT License](LICENSE) 发布。
+
 BoardBeat 常驻 macOS 菜单栏和 Windows 系统托盘。你在任何应用里打字，它按每个物理键播放机械键盘录音。按下时一声，松开时一声回弹。长按触发的自动重复不会再出声。
 
 灵感来自 [KuroCat](https://github.com/qianyiai/kurocat)。KuroCat 用桌面上的小猫跟上每一次敲击。BoardBeat 用机械键盘的声音做这件事，并留在菜单栏或托盘里。
 
 它只旁听键盘事件，不拦截，也不修改。原来的应用照常收到输入。它只读取哪个物理键按下或松开，不记录、不保存、不上传你输入的内容。播放的是机械键盘录音。不同音色的响度对齐到同一水平。录音来自 Freesound 上的 CC0 素材，出处在[音源](#音源)。
 
-BoardBeat plays mechanical-keyboard recordings from the macOS menu bar and the Windows system tray. The idea comes from [KuroCat](https://github.com/qianyiai/kurocat). A press plays one sound, and the release plays another. The app reads which physical key moved. It does not record what you type.
+BoardBeat is free and open source under the [MIT License](LICENSE). It plays a mechanical-keyboard recording on every key press and release, from the macOS menu bar and the Windows system tray. The idea comes from [KuroCat](https://github.com/qianyiai/kurocat). It is built with Rust and Tauri. It reads which physical key moved. It does not record what you type.
 
 ## 核心特性
 
@@ -112,9 +114,11 @@ CI 的 macOS 包使用临时签名。更新后可能需要重新授权，步骤�
 
 MX Blue 用的是 [Keyslam 示例包](https://github.com/gumruyanzh/keyslam-packs/tree/main/examples/mx-blue)里已经切好的样本。整段打字录音可以用 `scripts/slice-recording.py` 切成音色包。导入、切片和包格式写在[开发说明](docs/developing.md)。
 
-## 致谢
+## 开源协议与致谢
 
-产品灵感来自 [KuroCat](https://github.com/qianyiai/kurocat)。录音作者和 CC0 出处见上面的音源表。
+代码以 [MIT License](LICENSE) 发布。录音仍以 CC0 1.0 发布，作者和出处见上面的音源表。
+
+产品灵感来自 [KuroCat](https://github.com/qianyiai/kurocat)。
 
 ## 开发
 

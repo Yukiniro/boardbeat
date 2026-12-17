@@ -3,6 +3,7 @@ name = "boardbeat"
 version.workspace = true
 description = "Mechanical keyboard sounds while you type"
 edition.workspace = true
+license.workspace = true
 
 
 [lib]

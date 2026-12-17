@@ -2,6 +2,7 @@
 name = "boardbeat-input"
 description = "Global, listen-only keyboard observation, normalized to boardbeat-core events"
 edition.workspace = true
+license.workspace = true
 version.workspace = true
 
 [dependencies]
