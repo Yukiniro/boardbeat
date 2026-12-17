@@ -55,6 +55,44 @@ cargo clippy -p boardbeat-input --target aarch64-apple-darwin -- -D warnings
 cargo clippy -p boardbeat-input --target x86_64-pc-windows-msvc -- -D warnings
 ```
 
+### 提交信息
+
+提交信息的第一行写成 `type: subject` 或 `type(scope): subject`。不兼容的改动在冒号前加 `!`。
+
+```text
+feat(settings): add a keyboard preview
+fix: keep the tray icon after sleep
+feat(sound-packs)!: drop the legacy pack format
+```
+
+| 部分 | 规则 |
+| --- | --- |
+| `type` | 只能是 `feat`、`fix`、`docs`、`style`、`refactor`、`perf`、`test`、`build`、`ci`、`chore`、`revert` 之一。 |
+| `scope` | 可以不写。写的话只用小写字母和数字，词之间用一个 `-` 连接，例如 `sound-packs`。没有固定名单。`()` 不能留空。 |
+| `subject` | 必须写。以小写英文字母或数字开头，结尾不加句号。GitHub 压缩合并加在末尾的 ` (#123)` 可以保留。 |
+| 第一行 | 连同 ` (#123)` 在内，不超过 100 个字符。 |
+| 正文 | 可以不写。写的话，和第一行之间空一行。正文不限行宽。`Co-authored-by` 和 GitHub 压缩合并写入的 `---------` 都可以保留。 |
+
+规则只有一份，在 `scripts/commit-message.mjs`。本地钩子和 CI 都用它。
+
+`pnpm install` 会运行 `scripts/install-hooks.mjs`，把这个仓库的 `core.hooksPath` 设成 `.githooks`。之后 `git commit` 会运行 `.githooks/commit-msg`，拒绝不合规则的提交信息。`core.hooksPath` 已经指向别处时，脚本不改它，只提示一句。
+
+CI 的 `commits` 工作流运行下面这条命令。`<base>..<head>` 是这次 pull request 或这次推送新增的提交。更早的历史不检查。本地钩子可以用 `git commit --no-verify` 跳过，不合规则的提交到了这里仍然失败。
+
+```bash
+node scripts/lint-commits.mjs <base>..<head>
+```
+
+推送之前，可以在本地跑同一条命令。
+
+```bash
+node scripts/lint-commits.mjs origin/main..HEAD
+```
+
+合并提交不检查，`git merge` 生成的 `Merge branch ...` 可以直接用。`git revert` 默认生成的 `Revert "..."` 不合规则，要改成 `revert: ...`。压缩合并产生的提交推送到 `main` 之后才被检查。它的第一行来自 pull request 的标题，或者其中唯一一次提交的第一行。所以标题也按这个格式写。`pnpm release` 生成的 `chore(release): vX.Y.Z` 符合规则。
+
+`pnpm run test:commits` 测试这套检查。
+
 ### 键盘预渲染素材
 
 应用直接使用 `src/assets/keyboard/` 里的 WebP。日常开发和打包不需要安装 Blender。改了键帽轮廓、材质或灯光之后，在仓库根目录用 Blender 5.3 重新渲染。
@@ -89,9 +127,10 @@ pnpm dlx --package playwright node scripts/check-keyboard.cjs
 
 ## 持续集成与发布
 
-仓库里有三个 GitHub Actions 工作流。
+仓库里有四个 GitHub Actions 工作流。
 
-- `ci` 在 pull request 和推送到 `main` 时，只在 Ubuntu 上跑一次。前端做 `pnpm exec tsc`、`pnpm run lint`、`pnpm run format:check`、`pnpm run version:check` 和 `pnpm run test:release`。Rust 侧跑 `cargo test --workspace --exclude boardbeat` 和 `cargo clippy --workspace --exclude boardbeat --all-targets -- -D warnings`。macOS 与 Windows 的键盘监听在同一台机器上对 `boardbeat-input` 交叉 clippy，目标是 `aarch64-apple-darwin` 和 `x86_64-pc-windows-msvc`。安装包由 `build` 打。
+- `ci` 在 pull request 和推送到 `main` 时，只在 Ubuntu 上跑一次。前端做 `pnpm exec tsc`、`pnpm run lint`、`pnpm run format:check`、`pnpm run version:check`、`pnpm run test:release` 和 `pnpm run test:commits`。Rust 侧跑 `cargo test --workspace --exclude boardbeat` 和 `cargo clippy --workspace --exclude boardbeat --all-targets -- -D warnings`。macOS 与 Windows 的键盘监听在同一台机器上对 `boardbeat-input` 交叉 clippy，目标是 `aarch64-apple-darwin` 和 `x86_64-pc-windows-msvc`。安装包由 `build` 打。
+- `commits` 在 pull request 和推送到 `main` 时，用 `node scripts/lint-commits.mjs <base>..<head>` 检查新增提交的提交信息。规则见[提交信息](#提交信息)。
 - `build` 在推送到 `main` 时构建安装包，放在该次运行的 Artifacts 里。也可以在 Actions 页面手动运行。推送 `v` 开头的标签时，它创建一个草稿 Release，并附上 macOS Apple 芯片的 `.dmg`、macOS Intel 的 `.dmg` 和 Windows 的 NSIS 安装程序。
 - `release` 只在 Actions 页面手动运行。它在 `main` 上执行 `pnpm release`。推送到 `main` 不会发布。
 
