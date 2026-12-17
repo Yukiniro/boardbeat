@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  CircleArrowUpIcon,
   KeyboardIcon,
   LoaderCircleIcon,
   ShieldAlertIcon,
@@ -120,6 +121,12 @@ export default function App() {
                 </Button>
               }
             >
+              {status.update && (
+                <Button onClick={() => run(boardbeat.openUpdate)}>
+                  <CircleArrowUpIcon data-icon="inline-start" />
+                  {t(locale, "updateTo").replace("{version}", status.update.version)}
+                </Button>
+              )}
               <label className="flex items-center justify-between gap-4">
                 <span className="text-sm font-medium">{t(locale, "launchAtLogin")}</span>
                 <Switch

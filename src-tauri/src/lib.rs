@@ -3,6 +3,7 @@ mod i18n;
 #[cfg(target_os = "macos")]
 mod macos_menu;
 mod settings;
+mod update;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -19,9 +20,13 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use engine::{AudioStatus, Command, EngineHandle, PreviewEdge};
 use i18n::{Locale, LocalePreference, messages};
 use settings::{DEFAULT_PACK, Settings, SettingsFile, clamp_volume};
+use update::UpdateNotice;
 
 const SOUNDS_RESOURCE: &str = "sounds";
 const PACK_MENU_PREFIX: &str = "pack:";
+const UPDATE_MENU_ID: &str = "update";
+const LATEST_RELEASE_API: &str = "https://api.github.com/repos/Yukiniro/boardbeat/releases/latest";
+const UPDATE_CHECK_TIMEOUT: Duration = Duration::from_secs(8);
 const PERMISSION_POLL: Duration = Duration::from_millis(1500);
 /// Passed by the login item, so a launch at login stays in the tray.
 const AUTOSTART_ARG: &str = "--autostart";
@@ -42,6 +47,7 @@ struct Input {
 
 struct Tray {
     icon: TrayIcon<Wry>,
+    menu: Menu<Wry>,
     pause: MenuItem<Wry>,
     pack_menu: Submenu<Wry>,
     pack_items: Vec<CheckMenuItem<Wry>>,
@@ -58,6 +64,7 @@ struct AppState {
     system_locale: Option<String>,
     input: Mutex<Input>,
     autostart: Mutex<bool>,
+    update: Mutex<Option<UpdateNotice>>,
     tray: Tray,
 }
 
@@ -74,6 +81,7 @@ struct Status {
     packs: Vec<PackInfo>,
     locale: Locale,
     locale_preference: LocalePreference,
+    update: Option<UpdateNotice>,
     stats: TrackerStats,
     voices_played: u64,
 }
@@ -93,6 +101,7 @@ impl AppState {
             packs: self.packs.iter().map(|p| p.info.clone()).collect(),
             locale: i18n::resolve(settings.locale, self.system_locale.as_deref()),
             locale_preference: settings.locale,
+            update: self.update.lock().unwrap().clone(),
             stats: engine.stats,
             voices_played: engine.voices_played,
         }
@@ -117,6 +126,13 @@ impl AppState {
             let _ = item.set_text(pack_label(locale, &pack.info));
         }
         let _ = tray.open.set_text(&text.open_app_settings);
+        let update = self.update.lock().unwrap().clone();
+        if let Some(notice) = update
+            && let Some(kind) = tray.menu.get(UPDATE_MENU_ID)
+            && let Some(item) = kind.as_menuitem()
+        {
+            let _ = item.set_text(update_label(locale, &notice.version));
+        }
         let _ = tray.quit.set_text(&text.quit);
         #[cfg(target_os = "macos")]
         if let Err(error) = macos_menu::install(tray.icon.app_handle(), text) {
@@ -159,6 +175,30 @@ impl AppState {
         let _ = self.tray.pause.set_text(pause_label(self.locale(), paused));
     }
 
+    fn show_update(&self, notice: UpdateNotice) -> tauri::Result<()> {
+        let label = update_label(self.locale(), &notice.version);
+        *self.update.lock().unwrap() = Some(notice);
+        let tray = &self.tray;
+        let item = MenuItem::with_id(tray.icon.app_handle(), UPDATE_MENU_ID, label, true, None::<&str>)?;
+        let after_open = tray.menu.items()?.iter().position(|entry| entry.id() == tray.open.id()).map_or(0, |i| i + 1);
+        tray.menu.insert(&item, after_open)
+    }
+
+    /// Opens the stored release page only, so the webview cannot choose the URL.
+    fn open_update(&self) -> Result<(), String> {
+        let page = self.update.lock().unwrap().as_ref().map(|notice| notice.page.clone());
+        let page = page.ok_or("No newer release is available")?;
+        // Spawned directly: `cmd /C start` would let cmd reinterpret the URL.
+        let program = if cfg!(target_os = "macos") {
+            "open"
+        } else if cfg!(windows) {
+            "explorer"
+        } else {
+            "xdg-open"
+        };
+        std::process::Command::new(program).arg(page).spawn().map(|_| ()).map_err(|e| e.to_string())
+    }
+
     /// Starts observing the keyboard if it is not already running. Safe to
     /// call repeatedly, e.g. while waiting for the permission to be granted.
     fn start_input(&self) {
@@ -185,6 +225,10 @@ impl AppState {
 fn pause_label(locale: Locale, paused: bool) -> &'static str {
     let text = messages(locale);
     if paused { &text.resume } else { &text.pause }
+}
+
+fn update_label(locale: Locale, version: &str) -> String {
+    messages(locale).update_to.replace("{version}", version)
 }
 
 fn pack_label(locale: Locale, pack: &PackInfo) -> String {
@@ -222,6 +266,17 @@ fn load_packs(dir: &std::path::Path) -> Result<Vec<Arc<Soundpack>>, Box<dyn std:
         return Err(format!("no sound packs found in {}", dir.display()).into());
     }
     Ok(packs)
+}
+
+fn fetch_latest_release(current: &str) -> reqwest::Result<serde_json::Value> {
+    reqwest::blocking::Client::builder()
+        .user_agent(format!("BoardBeat/{current}"))
+        .timeout(UPDATE_CHECK_TIMEOUT)
+        .build()?
+        .get(LATEST_RELEASE_API)
+        .send()?
+        .error_for_status()?
+        .json()
 }
 
 #[tauri::command]
@@ -309,6 +364,11 @@ fn open_input_settings(state: State<'_, AppState>) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn open_update(state: State<'_, AppState>) -> Result<(), String> {
+    state.open_update()
+}
+
+#[tauri::command]
 fn restart_app(app: AppHandle) {
     app.restart();
 }
@@ -387,6 +447,11 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 state.set_paused(paused);
             }
             "open" => show_settings(app),
+            UPDATE_MENU_ID => {
+                if let Err(error) = app.state::<AppState>().open_update() {
+                    eprintln!("Could not open the release page: {error}");
+                }
+            }
             "quit" => app.exit(0),
             id => {
                 if let Some(pack) = id.strip_prefix(PACK_MENU_PREFIX) {
@@ -414,7 +479,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         system_locale: i18n::system_locale(),
         input: Mutex::new(Input { service: None, status: InputStatus::NeedsPermission }),
         autostart: Mutex::new(app.autolaunch().is_enabled().unwrap_or(false)),
-        tray: Tray { icon: tray, pause: pause_item, pack_menu, pack_items, open: open_item, quit: quit_item },
+        update: Mutex::new(None),
+        tray: Tray { icon: tray, menu, pause: pause_item, pack_menu, pack_items, open: open_item, quit: quit_item },
     });
     app.state::<AppState>().relabel_menus();
     app.state::<AppState>().start_input();
@@ -435,6 +501,26 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 break;
             }
         }
+    });
+
+    let handle = app.handle().clone();
+    let current = app.package_info().version.to_string();
+    std::thread::spawn(move || {
+        let body = match fetch_latest_release(&current) {
+            Ok(body) => body,
+            Err(error) => {
+                eprintln!("Could not check for a newer release: {error}");
+                return;
+            }
+        };
+        let Some(notice) = update::notice_from_release(&current, &body) else { return };
+        let app = handle.clone();
+        // On the main thread, so adding the item cannot interleave with `relabel_menus`.
+        let _ = handle.run_on_main_thread(move || {
+            if let Err(error) = app.state::<AppState>().show_update(notice) {
+                eprintln!("Could not add the update menu item: {error}");
+            }
+        });
     });
     Ok(())
 }
@@ -476,6 +562,7 @@ pub fn run() {
             request_input_permission,
             reveal_running_app,
             open_input_settings,
+            open_update,
             restart_app,
         ])
         .build(tauri::generate_context!())
@@ -510,6 +597,13 @@ mod tests {
         assert_eq!(pause_label(Locale::ZhTw, true), "恢復音效");
         assert_eq!(pause_label(Locale::En, false), "Pause sound");
         assert_eq!(pause_label(Locale::En, true), "Resume sound");
+    }
+
+    #[test]
+    fn update_labels_name_the_version_in_the_locale() {
+        assert_eq!(update_label(Locale::ZhCn, "0.4.0"), "更新到 0.4.0");
+        assert_eq!(update_label(Locale::ZhTw, "0.4.0"), "更新到 0.4.0");
+        assert_eq!(update_label(Locale::En, "0.10.0"), "Update to 0.10.0");
     }
 
     #[test]
