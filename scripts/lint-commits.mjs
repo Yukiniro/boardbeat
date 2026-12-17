@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { checkMessage } from "./commit-message.mjs";
 
 function git(args, input) {
-  return spawnSync("git", args, { encoding: "utf8", input });
+  return spawnSync("git", args, { encoding: "utf8", input, maxBuffer: Infinity });
 }
 
 function gitOutput(args, input) {

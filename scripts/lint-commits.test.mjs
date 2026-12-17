@@ -64,6 +64,13 @@ function commit(dir, message, extra = []) {
   return run("git", ["commit", "--allow-empty", "-m", message, ...extra], { cwd: dir });
 }
 
+function commitTree(dir, message) {
+  const tree = git(dir, ["rev-parse", "HEAD^{tree}"]);
+  const result = run("git", ["commit-tree", tree, "-p", "HEAD"], { cwd: dir, input: message });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+}
+
 function lintRange(dir, range) {
   return run("node", [path.join(repo, "scripts/lint-commits.mjs"), range], { cwd: dir });
 }
@@ -177,13 +184,17 @@ test("the range command rejects each bad message and a body without a blank line
     assert.equal(result.status, 1, message);
   }
 
-  const tree = git(dir, ["rev-parse", "HEAD^{tree}"]);
-  const glued = run("git", ["commit-tree", tree, "-p", "HEAD"], {
-    cwd: dir,
-    input: "fix: keep the tray icon\nNo blank line above.\n",
-  });
-  assert.equal(glued.status, 0, glued.stderr);
-  assert.equal(lintRange(dir, `HEAD..${glued.stdout.trim()}`).status, 1);
+  const glued = commitTree(dir, "fix: keep the tray icon\nNo blank line above.\n");
+  assert.equal(lintRange(dir, `HEAD..${glued}`).status, 1);
+});
+
+test("the range command reads a body of any size", () => {
+  const dir = initRepo();
+  commit(dir, "chore: start");
+  const long = commitTree(dir, `fix: keep the tray icon\n\n${"x".repeat(2_000_000)}\n`);
+
+  const result = lintRange(dir, `HEAD..${long}`);
+  assert.equal(result.status, 0, result.stderr);
 });
 
 test("the range command skips merge commits and fails on a range git cannot read", () => {
