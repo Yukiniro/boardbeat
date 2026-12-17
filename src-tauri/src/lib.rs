@@ -3,6 +3,7 @@ mod i18n;
 #[cfg(target_os = "macos")]
 mod macos_menu;
 mod settings;
+mod update;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
