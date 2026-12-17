@@ -1,8 +1,8 @@
 {
   "name": "boardbeat",
   "version": "0.3.0",
-  "license": "MIT",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,6 +16,8 @@
     "version:check": "node scripts/sync-app-version.mjs check",
     "release": "node scripts/release-tag.mjs",
     "test:release": "node --test scripts/release.test.mjs",
+    "test:commits": "node --test scripts/lint-commits.test.mjs",
+    "prepare": "node scripts/install-hooks.mjs",
     "tauri": "tauri",
     "dev:app": "tauri dev",
     "build:app": "tauri build",
