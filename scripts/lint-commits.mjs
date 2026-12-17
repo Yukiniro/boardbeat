@@ -35,8 +35,21 @@ function lintMessageFile(file) {
   return 1;
 }
 
-function lintRange(range) {
-  const commits = gitOutput(["log", "--no-merges", "-z", "--format=%H%n%B", range])
+function hasCommit(rev) {
+  return git(["cat-file", "-e", `${rev}^{commit}`]).status === 0;
+}
+
+function splitRange(spec) {
+  const dots = spec.indexOf("..");
+  if (dots <= 0 || spec.charAt(dots + 2) === "." || spec.includes("..", dots + 2)) return null;
+  const base = spec.slice(0, dots);
+  const head = spec.slice(dots + 2);
+  if (head === "") return null;
+  return [base, head];
+}
+
+function lintLog(logArgs, label) {
+  const commits = gitOutput(["log", "--no-merges", "-z", "--format=%H%n%B", ...logArgs])
     .split("\0")
     .filter(Boolean);
 
@@ -51,14 +64,36 @@ function lintRange(range) {
   }
 
   if (rejected === 0) {
-    console.log(`${commits.length} commit messages in ${range} follow the convention.`);
+    console.log(`${commits.length} commit messages in ${label} follow the convention.`);
     return 0;
   }
   console.error(
-    `${rejected} of ${commits.length} commit messages in ${range} break the convention.`,
+    `${rejected} of ${commits.length} commit messages in ${label} break the convention.`,
   );
   console.error("The convention is in docs/developing.md.");
   return 1;
+}
+
+function lintRange(spec) {
+  const parts = splitRange(spec);
+  if (!parts) {
+    console.error("usage: lint-commits.mjs <base>..<head> | --edit <message-file>");
+    return 2;
+  }
+  const [base, head] = parts;
+  if (!hasCommit(head)) {
+    console.error(`${head} is not a commit in this clone.`);
+    return 2;
+  }
+  if (!hasCommit(base)) {
+    console.error(`${base} is not in this clone. Checked ${head} only.`);
+    if (git(["rev-parse", "--verify", "--quiet", `${head}^2`]).status === 0) {
+      console.log(`${head} is a merge commit. Skipped.`);
+      return 0;
+    }
+    return lintLog(["-1", head], head);
+  }
+  return lintLog([`${base}..${head}`], spec);
 }
 
 function main(args) {

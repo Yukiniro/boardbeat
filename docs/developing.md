@@ -77,7 +77,7 @@ feat(sound-packs)!: drop the legacy pack format
 
 `pnpm install` 会运行 `scripts/install-hooks.mjs`，把这个仓库的 `core.hooksPath` 设成 `.githooks`。之后 `git commit` 会运行 `.githooks/commit-msg`，拒绝不合规则的提交信息。`core.hooksPath` 已经指向别处时，脚本不改它，只提示一句。
 
-CI 的 `commits` 工作流运行下面这条命令。`<base>..<head>` 是这次 pull request 或这次推送新增的提交。更早的历史不检查。本地钩子可以用 `git commit --no-verify` 跳过，不合规则的提交到了这里仍然失败。
+CI 的 `commits` 工作流运行下面这条命令。`<base>..<head>` 是这次 pull request 或这次推送新增的提交。更早的历史不检查。`base` 不在这个克隆里时，只检查 `head` 那一笔。第一次推送时 GitHub 把 `before` 写成 40 个 0，也是这种情形。本地钩子可以用 `git commit --no-verify` 跳过，不合规则的提交到了这里仍然失败。
 
 ```bash
 node scripts/lint-commits.mjs <base>..<head>

@@ -1,4 +1,4 @@
-const TYPES = [
+export const TYPES = [
   "feat",
   "fix",
   "docs",
@@ -11,7 +11,7 @@ const TYPES = [
   "chore",
   "revert",
 ];
-const MAX_HEADER = 100;
+export const MAX_HEADER = 100;
 const HEADER = /^(?<type>[^\s():!]+)(?:\((?<scope>[^()]*)\))?!?: (?<subject>.+)$/;
 const SQUASH_SUFFIX = / \(#\d+\)$/;
 
@@ -27,7 +27,7 @@ const RULES = [
   ],
   [
     "subject must not end with a period",
-    ({ subject }) => !subject.replace(SQUASH_SUFFIX, "").endsWith("."),
+    ({ subject }) => !subject.trimEnd().replace(SQUASH_SUFFIX, "").endsWith("."),
   ],
   [
     `header must be at most ${MAX_HEADER} characters`,

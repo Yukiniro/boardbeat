@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkMessage } from "./commit-message.mjs";
+import { MAX_HEADER, TYPES, checkMessage } from "./commit-message.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -104,9 +104,20 @@ test("the check rejects each message that breaks a rule", () => {
 });
 
 test("the check accepts every type of the convention", () => {
-  for (const type of "feat fix docs style refactor perf test build ci chore revert".split(" ")) {
+  for (const type of TYPES) {
     assert.deepEqual(checkMessage(`${type}: change a thing`), [], type);
   }
+});
+
+test("the documented types and header limit are the ones the check enforces", () => {
+  const doc = readFileSync(path.join(repo, "docs/developing.md"), "utf8");
+  const row = doc.split("\n").find((line) => line.startsWith("| `type` |"));
+  const documented = [...row.matchAll(/`([a-z]+)`/g)]
+    .map((match) => match[1])
+    .filter((name) => name !== "type");
+  assert.deepEqual(documented, [...TYPES]);
+  const limit = doc.match(/不超过 (\d+) 个字符/);
+  assert.equal(Number(limit[1]), MAX_HEADER);
 });
 
 test("the check allows a breaking mark, a hyphenated scope and a digit first", () => {
@@ -135,6 +146,7 @@ test("the check counts the squash suffix in the header but not as the subject's 
   assert.notDeepEqual(checkMessage(`feat: ${"a".repeat(89)} (#12)`), []);
   assert.notDeepEqual(checkMessage("feat: add a thing. (#12)"), []);
   assert.notDeepEqual(checkMessage("feat: (#12)"), []);
+  assert.notDeepEqual(checkMessage("feat: add a thing. \n\nSome body"), []);
 });
 
 test("the check accepts a body after one blank line and leaves its lines alone", () => {
@@ -171,8 +183,8 @@ test("the range command checks only the commits in the range", () => {
   assert.doesNotMatch(dirty.stderr, /Add a feature|follow the rule again/);
 
   const history = lintRange(dir, "HEAD");
-  assert.equal(history.status, 1);
-  assert.match(history.stderr, /Add a feature/);
+  assert.equal(history.status, 2);
+  assert.doesNotMatch(`${history.stdout}${history.stderr}`, /Add a feature/);
 });
 
 test("the range command rejects each bad message and a body without a blank line", () => {
@@ -197,7 +209,7 @@ test("the range command reads a body of any size", () => {
   assert.equal(result.status, 0, result.stderr);
 });
 
-test("the range command skips merge commits and fails on a range git cannot read", () => {
+test("the range command skips merge commits", () => {
   const dir = initRepo();
   commit(dir, "chore: start");
   git(dir, ["switch", "-q", "-c", "topic"]);
@@ -210,8 +222,32 @@ test("the range command skips merge commits and fails on a range git cannot read
   const merged = lintRange(dir, "HEAD~1..HEAD");
   assert.equal(merged.status, 0, merged.stderr);
 
-  const unknown = lintRange(dir, "0000000000000000000000000000000000000000..HEAD");
-  assert.notEqual(unknown.status, 0);
+  const tip = lintRange(dir, "0000000000000000000000000000000000000000..HEAD");
+  assert.equal(tip.status, 0, tip.stderr);
+  assert.match(tip.stdout, /HEAD is a merge commit. Skipped/);
+});
+
+test("a missing base checks the tip and leaves older commits alone", () => {
+  const dir = initRepo();
+  commit(dir, "Add a feature");
+  commit(dir, "feat: add a thing");
+
+  const zeros = lintRange(dir, "0000000000000000000000000000000000000000..HEAD");
+  assert.equal(zeros.status, 0, zeros.stderr);
+  assert.match(zeros.stderr, /Checked HEAD only/);
+  assert.doesNotMatch(`${zeros.stdout}${zeros.stderr}`, /Add a feature/);
+
+  commit(dir, "wip: save");
+  const missing = lintRange(dir, "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef..HEAD");
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /wip: save/);
+  assert.doesNotMatch(missing.stderr, /Add a feature/);
+
+  assert.equal(lintRange(dir, "..HEAD").status, 2);
+  assert.equal(lintRange(dir, "HEAD..").status, 2);
+  const missingHead = lintRange(dir, "HEAD..deadbeefdeadbeefdeadbeefdeadbeefdeadbeef");
+  assert.equal(missingHead.status, 2);
+  assert.match(missingHead.stderr, /is not a commit in this clone/);
 });
 
 test("git commit keeps good messages and refuses bad ones once the hook is installed", () => {
