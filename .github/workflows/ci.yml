@@ -33,6 +33,7 @@ jobs:
           pnpm run format:check
           pnpm run version:check
           pnpm run test:release
+          pnpm run test:commits
 
       - uses: dtolnay/rust-toolchain@stable
         with:

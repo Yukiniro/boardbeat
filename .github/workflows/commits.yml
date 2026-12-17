@@ -1,0 +1,24 @@
+name: commits
+
+# Lints the messages of the commits that a pull request or a push to main adds.
+# History that is already on main is not checked. This is not a job in ci.yml
+# because that workflow cancels a superseded run on the same ref, and a cancelled
+# run on main would leave the commits of its push unchecked.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: lint new commit messages
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node scripts/lint-commits.mjs "$BASE..$HEAD"
