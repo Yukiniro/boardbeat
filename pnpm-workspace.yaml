@@ -5,3 +5,6 @@ minimumReleaseAgeExclude:
   - oxlint@1.98.0
   - "@oxfmt/*@0.83.0"
   - "@oxlint/*@1.98.0"
+# `prepare` installs the commit-msg hook. Without this, pnpm skips `prepare` in
+# a clone whose node_modules is already up to date.
+optimisticRepeatInstall: false
