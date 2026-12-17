@@ -102,7 +102,7 @@ panic 里的英文句子就是被打破的那一步，用的是 `KeyA`、`on_rec
 - **只有循环失败，故事通过。** `policy_tracker`、`policy_on_record` 或 `policy_reconcile` 把代码的分支抄错了，或循环构造了代码到不了的状态。这是检查写错了。改检查，让它重新描述代码里那一步，同时保持故事里的句子不变。
 - **只有故事失败，循环通过。** 有人把 `policy_*` 改成了和有 bug 的实现一致。这是把检查改弱了，不是实现没问题。把 `policy_*` 改回故事所写的承诺；若产品也错了，按上面的 bug 报告。
 
-承诺是有意改掉的，只在能引用证据时成立：`KeyTracker` 或 `KeyState` 的文档注释、`tracker.rs` / `win_keys.rs` 里原有的单元测试、或 `README.md` 的实机验收清单。把旧句子、新句子和证据写进你的说明。然后同时改对应的故事和 `policy_*`。不要只改 `policy_*` 让循环变绿。
+承诺是有意改掉的，只在能引用证据时成立：`KeyTracker` 或 `KeyState` 的文档注释、`tracker.rs` / `win_keys.rs` 里原有的单元测试、或 `docs/developing.md` 的实机验收清单。把旧句子、新句子和证据写进你的说明。然后同时改对应的故事和 `policy_*`。不要只改 `policy_*` 让循环变绿。
 
 ## 它必须能失败
 

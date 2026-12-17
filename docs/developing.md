@@ -1,0 +1,142 @@
+# 开发
+
+这篇说明怎么在本机验证 BoardBeat，怎么发布，以及怎么更换音色和键盘贴图。安装和日常使用写在[仓库首页](../README.md)。
+
+## 项目结构
+
+仓库分成这些目录。
+
+| 目录 | 内容 |
+| --- | --- |
+| `crates/core` | 平台无关的核心。物理键、键位与声像、音色分组、按键状态机、音色包解码、选样与渲染。 |
+| `crates/input` | 全局键盘监听。macOS 上是只监听的 Core Graphics 事件 tap。Windows 上是低级键盘钩子。另外还有按键解码和按住状态对账。 |
+| `src-tauri` | Tauri 应用。音频线程用 rodio。还有菜单栏、托盘、设置持久化、权限流程和前端命令。 |
+| `src` | 设置窗口。用 React、Tailwind 和 shadcn/ui。 |
+| `sounds` | 内置音色包。每个子目录一个。启动时全部加载。 |
+| `scripts` | 音色包导入与切片、键盘预渲染、回归检查和发布脚本。 |
+
+平台相关的代码只在 `crates/input`。每个平台分成两层。纯解码在 `mac_keys.rs` 和 `win_keys.rs`。这两份在任何系统上都能跑单元测试。系统调用在 `macos.rs` 和 `windows.rs`。它们只在对应平台编译。
+
+## 测试
+
+```bash
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo run -p boardbeat-core --example render
+cargo run -p boardbeat-input --example listen
+```
+
+`cargo test --workspace` 包含应用包 `boardbeat`。CI 的 Ubuntu 作业排除这个包，命令是 `cargo test --workspace --exclude boardbeat` 和 `cargo clippy --workspace --exclude boardbeat --all-targets -- -D warnings`。工作流把 macOS 和 Windows 的监听留给各自的目标。这条作业不编译 `src-tauri`。
+
+`render` 把一段脚本化的打字送进与应用相同的状态机和选样逻辑，写出 `out/typing.wav`，并报告峰值和削波。脚本覆盖普通文本、长按自动重复、⌘ 和 Shift 组合键、连续退格、小键盘和快速连击。`listen` 在真机上逐行打印收到的按键事件，用来排查某个键不出声。
+
+前端用 [oxlint](https://oxc.rs/docs/guide/usage/linter) 做检查，用 [oxfmt](https://oxc.rs/docs/guide/usage/formatter) 做格式化。配置在 `.oxlintrc.json` 和 `.oxfmtrc.json`。shadcn 生成的 `src/components/ui/` 不参与检查和格式化。
+
+```bash
+pnpm run lint
+pnpm run format
+pnpm run format:check
+```
+
+`pnpm run lint` 把警告也当成失败。`pnpm run format` 就地格式化。CI 跑 `pnpm run format:check`，只检查，不改文件。
+
+在其他系统上对某个平台做类型检查：
+
+```bash
+rustup target add aarch64-apple-darwin x86_64-pc-windows-msvc
+cargo clippy --workspace --target aarch64-apple-darwin -- -D warnings
+cargo clippy --workspace --target x86_64-pc-windows-msvc -- -D warnings
+```
+
+在非 Windows 机器上，第二条需要 llvm-rc 来编译应用图标资源。CI 只对 `boardbeat-input` 做这两次交叉检查，不编译 `src-tauri`，所以不需要 llvm-rc。
+
+```bash
+cargo clippy -p boardbeat-input --target aarch64-apple-darwin -- -D warnings
+cargo clippy -p boardbeat-input --target x86_64-pc-windows-msvc -- -D warnings
+```
+
+### 键盘预渲染素材
+
+应用直接使用 `src/assets/keyboard/` 里的 WebP。日常开发和打包不需要安装 Blender。改了键帽轮廓、材质或灯光之后，在仓库根目录用 Blender 5.3 重新渲染。
+
+```bash
+blender -b --factory-startup --python-exit-code 1 -P scripts/render-keyboard.py
+```
+
+`src/components/keyboard.tsx` 按物理键码和键宽排列按钮，字符单独绘制。`src/components/keyboard.css` 对 120 × 126 像素的无字键帽做九宫格缩放，长键只拉伸中间区域。改了素材尺寸或倒角之后，一起检查 `border-image` 的切片位置。深色经典款复用浅色款的 Esc 和按下贴图。
+
+### 键盘试听回归
+
+先运行 `pnpm run dev`。在安装了 Chrome 的电脑上，另开一个终端运行下面的命令。脚本在浏览器里模拟 Tauri 接口，检查两种平台布局和七种窗口尺寸下的音色切换、通用设置、组合键、连击、失焦、鼠标试听和减少动态效果。实际音频和系统级输入仍要在原生应用里验证。这条命令只为这次检查下载 Playwright，不改 `package.json` 和锁文件。
+
+```bash
+pnpm dlx --package playwright node scripts/check-keyboard.cjs
+```
+
+## 实机验收清单
+
+下面这些要在 Mac 或 Windows 上用真实键盘验证。
+
+- 在其他应用中打字时有声音，而且原来的应用照常收到输入
+- 长按一个键只有一声按下和一声回弹
+- 快速连击和多键滚动不丢声
+- 组合键正常，左右修饰键分别出声。macOS 是 ⌘ ⌥ ⌃ Shift，Windows 是 Ctrl Alt Win Shift
+- 主键区回车和小键盘 Enter 都出声
+- 菜单栏或托盘的暂停和恢复立即生效
+- 确认首次按键和连续打字的延迟可以接受。应用请求 256 帧输出缓冲。设备可能拒绝这个大小
+- 连续重叠播放时，声音没有断裂、重复或破音
+- Windows 上，AltGr（也就是右 Alt）只出一声，不会多出一声左 Ctrl。NumLock 打开时，方向键和导航键只出一声
+
+## 持续集成与发布
+
+仓库里有三个 GitHub Actions 工作流。
+
+- `ci` 在 pull request 和推送到 `main` 时，只在 Ubuntu 上跑一次。前端做 `pnpm exec tsc`、`pnpm run lint`、`pnpm run format:check`、`pnpm run version:check` 和 `pnpm run test:release`。Rust 侧跑 `cargo test --workspace --exclude boardbeat` 和 `cargo clippy --workspace --exclude boardbeat --all-targets -- -D warnings`。macOS 与 Windows 的键盘监听在同一台机器上对 `boardbeat-input` 交叉 clippy，目标是 `aarch64-apple-darwin` 和 `x86_64-pc-windows-msvc`。安装包由 `build` 打。
+- `build` 在推送到 `main` 时构建安装包，放在该次运行的 Artifacts 里。也可以在 Actions 页面手动运行。推送 `v` 开头的标签时，它创建一个草稿 Release，并附上 macOS Apple 芯片的 `.dmg`、macOS Intel 的 `.dmg` 和 Windows 的 NSIS 安装程序。
+- `release` 只在 Actions 页面手动运行。它在 `main` 上执行 `pnpm release`。推送到 `main` 不会发布。
+
+用户能感知的改动先记一笔 changeset，和代码一起合并到 `main`。几笔说明可以留在 `.changeset/` 里。在有人运行 `pnpm release` 之前，版本号不变，也不会打标签。
+
+```bash
+pnpm changeset
+```
+
+选择 `patch`、`minor` 或 `major`。再写一句说明。重构、CI 和测试不写 changeset。
+
+要发布时，在干净的、已与 `origin/main` 对齐的 `main` 上运行：
+
+```bash
+pnpm release
+```
+
+有待发布说明时，这条命令消费当时全部说明。它按其中最高的一级升一个版本，并写入 `CHANGELOG.md`。同一个号会写进 `package.json`、`Cargo.toml`、`Cargo.lock` 和 `src-tauri/tauri.conf.json`。然后它提交并推送 `chore(release): vX.Y.Z`。接着推送标签 `vX.Y.Z`。`build` 用该版本的 changelog 条目和安装说明填写草稿 Release。在 GitHub 上检查安装包，再手动发布草稿。
+
+没有待发布说明时，这条命令不升版本。`CHANGELOG.md` 里没有当前版本的条目时，它退出，也不打标签。已经有当前版本的条目时，它推送标签 `vX.Y.Z`。远程已经有这个标签，而且标签指向同一次发布时，它只报告标签已存在。当前版本是 `package.json` 里的号。不要手改那几处版本号。`pnpm run version:check` 在它们不一致时失败。
+
+`package.json` 是 `"private": true`。这个流程不把包发到 npm。
+
+## 音色包
+
+`scripts/import-keyslam-pack.py` 可以把 Keyslam 格式的音色包转成本项目的格式。MX Blue 就是这样来的。
+
+其余七个用 `scripts/slice-recording.py` 从整段打字录音里切出来。脚本找出每次按下的起音和随后较轻的回弹，并丢掉混进第二次敲击的片段。更低沉的击键分给空格，其次是回车和退格。最后一步是对齐响度。运行脚本需要 ffmpeg 和 numpy。
+
+```bash
+python3 scripts/slice-recording.py recording.ogg sounds/mx-brown \
+  --id mx-brown --name "MX Brown" --description "轻触 · 声音圆润，段落很轻" \
+  --author majod --title "Mechanical Keyboard Cherry MX Brown" --freesound-id 400167 --gain-db 1.7
+```
+
+`--gain-db` 微调整体响度。用 `render` 示例给每个音色渲染同一段打字。再用下面的命令测出积分响度，补到和 MX Blue 一样的 -32 LUFS。
+
+```bash
+ffmpeg -i out/typing.wav -af ebur128 -f null -
+```
+
+音色包格式见 `sounds/*/pack.json`。内置音色的名字和介绍在 `src/messages.json`。介绍写成「家族 · 听感」。托盘菜单用 `—` 把名字和介绍连在一起。音色列表右侧只用 ` · ` 前面的家族。`description` 是没有翻译时的简体中文介绍。每个分组列出按下录音 `down` 和回弹录音 `up`。分组名是 `default`、`space`、`enter`、`backspace` 和 `modifier`。缺失的分组回退到 `default`。在 `sounds/` 下新建一个目录，放入 `pack.json` 和 WAV 文件。下次启动时，它会出现在音色列表里，`cargo test` 也会校验它。
+
+## 声音链路
+
+系统按键事件进入 `boardbeat-input`，归一成物理键的按下、松开、对账释放和重置。音频线程里的 `KeyTracker` 决定哪些事件出声。`VoicePicker` 选录音，并计算增益、音高和声像。`render` 生成这次的声音。输出再乘上滑块音量，然后加上 3 dB。单次击键的峰值被软限制在 −1.5 dBFS 以下。rodio 把声音混到输出设备。macOS 用 CoreAudio。Windows 用 WASAPI。
+
+输入回调只往通道里推一个事件，不碰音频设备。音色包之间的 −32 LUFS 对齐是在这 3 dB 之前量的。滑块和这级增益不改变音色之间的相对响度。
