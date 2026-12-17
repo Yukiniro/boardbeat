@@ -33,6 +33,7 @@ export type Status = {
   packs: PackInfo[];
   locale: Locale;
   localePreference: LocalePreference;
+  update: { version: string; page: string } | null;
   stats: {
     presses: number;
     releases: number;
@@ -56,5 +57,6 @@ export const boardbeat = {
   requestPermission: () => invoke<Status>("request_input_permission"),
   revealApp: () => invoke<void>("reveal_running_app"),
   openInputSettings: () => invoke<void>("open_input_settings"),
+  openUpdate: () => invoke<void>("open_update"),
   restart: () => invoke<void>("restart_app"),
 };
