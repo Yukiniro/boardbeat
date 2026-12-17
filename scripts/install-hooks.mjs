@@ -6,7 +6,6 @@ function git(...args) {
   return spawnSync("git", args, { encoding: "utf8" });
 }
 
-// A source archive has no repository, and `pnpm install` must still succeed there.
 if (git("rev-parse", "--is-inside-work-tree").status !== 0) process.exit(0);
 
 const current = git("config", "--local", "core.hooksPath").stdout.trim();

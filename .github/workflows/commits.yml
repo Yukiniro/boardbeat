@@ -1,9 +1,5 @@
 name: commits
 
-# Lints the messages of the commits that a pull request or a push to main adds.
-# History that is already on main is not checked. This is not a job in ci.yml
-# because that workflow cancels a superseded run on the same ref, and a cancelled
-# run on main would leave the commits of its push unchecked.
 on:
   push:
     branches: [main]

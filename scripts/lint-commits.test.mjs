@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -9,10 +9,11 @@ import { MAX_HEADER, TYPES, checkMessage } from "./commit-message.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-// The developer's own git config can sign commits, set a hooks path or change
-// the comment character. These tests run git without it.
-const gitConfig = path.join(mkdtempSync(path.join(tmpdir(), "boardbeat-gitconfig-")), "config");
-writeFileSync(gitConfig, "");
+const emptyGlobalGitConfig = path.join(
+  mkdtempSync(path.join(tmpdir(), "boardbeat-gitconfig-")),
+  "config",
+);
+writeFileSync(emptyGlobalGitConfig, "");
 
 const accepted = [
   "chore(release): v0.3.0",
@@ -42,7 +43,12 @@ function run(command, args, options = {}) {
     encoding: "utf8",
     cwd: options.cwd,
     input: options.input,
-    env: { ...process.env, GIT_CONFIG_GLOBAL: gitConfig, GIT_CONFIG_NOSYSTEM: "1", ...options.env },
+    env: {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: emptyGlobalGitConfig,
+      GIT_CONFIG_NOSYSTEM: "1",
+      ...options.env,
+    },
   });
 }
 
@@ -313,6 +319,18 @@ test("installing hooks keeps a hooks path that is already set", () => {
   const result = installHooks(dir);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(git(dir, ["config", "core.hooksPath"]), "my-hooks");
+});
+
+test("commit lint does not run in a workflow that cancels itself", () => {
+  const dir = path.join(repo, ".github/workflows");
+  const linting = readdirSync(dir).flatMap((name) => {
+    if (!name.endsWith(".yml")) return [];
+    const text = readFileSync(path.join(dir, name), "utf8");
+    if (!text.includes("lint-commits.mjs")) return [];
+    assert.doesNotMatch(text, /^concurrency:/m, name);
+    return [name];
+  });
+  assert.deepEqual(linting, ["commits.yml"]);
 });
 
 test("installing hooks succeeds where there is no repository", () => {
