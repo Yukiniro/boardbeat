@@ -1,8 +1,8 @@
 {
   "name": "boardbeat",
   "version": "0.3.0",
-  "license": "MIT",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
