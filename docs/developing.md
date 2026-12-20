@@ -15,7 +15,7 @@
 | `sounds` | 内置音色包。每个子目录一个。启动时全部加载。 |
 | `scripts` | 音色包导入与切片、键盘预渲染、回归检查和发布脚本。 |
 
-平台相关的代码只在 `crates/input`。每个平台分成两层。纯解码在 `mac_keys.rs` 和 `win_keys.rs`。这两份在任何系统上都能跑单元测试。系统调用在 `macos.rs` 和 `windows.rs`。它们只在对应平台编译。
+键盘监听的平台代码在 `crates/input`。每个平台分成两层。纯解码在 `mac_keys.rs` 和 `win_keys.rs`。这两份在任何系统上都能跑单元测试。系统调用在 `macos.rs` 和 `windows.rs`。它们只在对应平台编译。应用包 `boardbeat` 里还有按平台编译的菜单、界面语言和托盘。
 
 ## 测试
 
@@ -26,7 +26,7 @@ cargo run -p boardbeat-core --example render
 cargo run -p boardbeat-input --example listen
 ```
 
-`cargo test --workspace` 包含应用包 `boardbeat`。在 Linux 上编译它需要 Tauri 2 的系统包，还需要 `libasound2-dev`，因为 `rodio` 通过 ALSA 出声。包名列在 `.github/workflows/ci.yml` 里。CI 的 Ubuntu 24.04 作业先装好这些包，再跑前两条命令。macOS 和 Windows 的监听只在各自的目标上编译，CI 用下面的交叉检查覆盖它们。
+`cargo test --workspace` 包含应用包 `boardbeat`。在 Linux 上编译它需要 Tauri 2 的系统包，还需要 `libasound2-dev`，因为 `rodio` 通过 ALSA 出声。包名列在 `.github/workflows/ci.yml` 里。CI 的 Ubuntu 24.04 作业先装好这些包，再跑前两条命令。macOS 和 Windows 的监听只在各自的目标上编译，CI 用下面的交叉检查覆盖它们。应用包里只在 macOS 或 Windows 编译的代码，以及 `i18n.rs` 里那条 macOS 语言测试，由 CI 的 `check-macos` 和 `check-windows` 在对应系统上跑 `cargo test -p boardbeat` 和 `cargo clippy -p boardbeat --all-targets -- -D warnings`。这两项作业会先执行 `pnpm run build`，因为 `tauri-build` 要读取 `dist`。
 
 `render` 把一段脚本化的打字送进与应用相同的状态机和选样逻辑，写出 `out/typing.wav`，并报告峰值和削波。脚本覆盖普通文本、长按自动重复、⌘ 和 Shift 组合键、连续退格、小键盘和快速连击。`listen` 在真机上逐行打印收到的按键事件，用来排查某个键不出声。
 
@@ -129,7 +129,7 @@ pnpm dlx --package playwright node scripts/check-keyboard.cjs
 
 仓库里有四个 GitHub Actions 工作流。
 
-- `ci` 在 pull request 和推送到 `main` 时，只在 Ubuntu 24.04 上跑一次。前端做 `pnpm run build`、`pnpm run lint`、`pnpm run format:check`、`pnpm run version:check`、`pnpm run test:release`、`pnpm run test:commits` 和 `pnpm run test:island`。`pnpm run build` 先跑 `tsc`，再用 Vite 打包设置窗口 `index.html` 和桌面组件 `island.html` 两个入口。Rust 侧先装 Tauri 2 的 Linux 系统包和 `libasound2-dev`，再跑 `cargo test --workspace` 和 `cargo clippy --workspace --all-targets -- -D warnings`，应用包 `boardbeat` 也在内。macOS 与 Windows 的键盘监听在同一台机器上对 `boardbeat-input` 交叉 clippy，目标是 `aarch64-apple-darwin` 和 `x86_64-pc-windows-msvc`。安装包由 `build` 打。
+- `ci` 在 pull request 和推送到 `main` 时运行。Ubuntu 24.04 上的 `check` 做前端的 `pnpm run build`、`pnpm run lint`、`pnpm run format:check`、`pnpm run version:check`、`pnpm run test:release`、`pnpm run test:commits` 和 `pnpm run test:island`。`pnpm run build` 先跑 `tsc`，再用 Vite 打包设置窗口 `index.html` 和桌面组件 `island.html` 两个入口。Rust 侧先装 Tauri 2 的 Linux 系统包和 `libasound2-dev`，再跑 `cargo test --workspace` 和 `cargo clippy --workspace --all-targets -- -D warnings`，应用包 `boardbeat` 也在内。macOS 与 Windows 的键盘监听在同一台机器上对 `boardbeat-input` 交叉 clippy，目标是 `aarch64-apple-darwin` 和 `x86_64-pc-windows-msvc`。`check-macos` 和 `check-windows` 分别在 `macos-latest` 和 `windows-latest` 上先 `pnpm run build`，再跑 `cargo test -p boardbeat` 和 `cargo clippy -p boardbeat --all-targets -- -D warnings`。Intel Mac 的安装包仍由 `build` 打。
 - `commits` 在 pull request 和推送到 `main` 时，用 `node scripts/lint-commits.mjs <base>..<head>` 检查新增提交的提交信息。规则见[提交信息](#提交信息)。
 - `build` 在推送到 `main` 时构建安装包，放在该次运行的 Artifacts 里。也可以在 Actions 页面手动运行。推送 `v` 开头的标签时，它创建一个草稿 Release，并附上 macOS Apple 芯片的 `.dmg`、macOS Intel 的 `.dmg` 和 Windows 的 NSIS 安装程序。
 - `release` 只在 Actions 页面手动运行。它在 `main` 上执行 `pnpm release`。推送到 `main` 不会发布。
