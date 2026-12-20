@@ -105,7 +105,7 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/render-keyboard.py
 
 ### 键盘试听回归
 
-先运行 `pnpm run dev`。在安装了 Chrome 的电脑上，另开一个终端运行下面的命令。脚本在浏览器里模拟 Tauri 接口，检查两种平台布局和七种窗口尺寸下的音色切换、通用设置、组合键、连击、失焦、鼠标试听和减少动态效果。实际音频和系统级输入仍要在原生应用里验证。这条命令只为这次检查下载 Playwright，不改 `package.json` 和锁文件。
+先运行 `pnpm run dev`。在安装了 Chrome 的电脑上，另开一个终端运行下面的命令。脚本在浏览器里模拟 Tauri 接口，检查两种平台布局和七种窗口尺寸下的音色切换、设置面板、组合键、连击、失焦、鼠标试听和减少动态效果。实际音频和系统级输入仍要在原生应用里验证。这条命令只为这次检查下载 Playwright，不改 `package.json` 和锁文件。
 
 ```bash
 pnpm dlx --package playwright node scripts/check-keyboard.cjs

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
+import { ChevronDownIcon } from "lucide-react";
 
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { SettingsRow } from "@/components/settings-sheet";
 import { isLocalePreference, t, type Locale, type LocalePreference } from "@/lib/i18n";
 import {
   isThemePreference,
@@ -8,7 +9,6 @@ import {
   setThemePreference,
   subscribeThemePreference,
 } from "@/lib/theme";
-import { cn } from "@/lib/utils";
 
 export function ThemeSetting({ locale }: { locale: Locale }) {
   const preference = useSyncExternalStore(
@@ -18,9 +18,8 @@ export function ThemeSetting({ locale }: { locale: Locale }) {
   );
 
   return (
-    <ChoiceSection
-      title={t(locale, "appearance")}
-      hint={t(locale, "appearanceHint")}
+    <SelectSetting
+      label={t(locale, "appearance")}
       value={preference}
       options={[
         { value: "system", label: t(locale, "themeSystem") },
@@ -44,10 +43,9 @@ export function LanguageSetting({
   onChange: (preference: LocalePreference) => void;
 }) {
   return (
-    <ChoiceSection
-      title={t(locale, "language")}
+    <SelectSetting
+      label={t(locale, "language")}
       value={preference}
-      columns={2}
       options={[
         { value: "system", label: t(locale, "localeSystem") },
         { value: "zh-CN", label: t(locale, "localeZh") },
@@ -61,46 +59,34 @@ export function LanguageSetting({
   );
 }
 
-function ChoiceSection({
-  title,
-  hint,
+function SelectSetting({
+  label,
   value,
   options,
-  columns = 3,
   onChange,
 }: {
-  title: string;
-  hint?: string;
+  label: string;
   value: string;
   options: { value: string; label: string }[];
-  columns?: 2 | 3;
   onChange: (value: string) => void;
 }) {
   return (
-    <section className="space-y-1.5">
-      <div className="flex items-baseline justify-between">
-        <h2 className="text-sm font-medium">{title}</h2>
-        {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
-      </div>
-      <RadioGroup
-        value={value}
-        onValueChange={onChange}
-        className={cn("gap-2", columns === 2 ? "grid-cols-2" : "grid-cols-3")}
-        aria-label={title}
-      >
-        {options.map((option) => (
-          <label
-            key={option.value}
-            className={cn(
-              "flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 transition-colors hover:bg-muted/50",
-              option.value === value && "border-primary bg-muted/60",
-            )}
-          >
-            <RadioGroupItem value={option.value} />
-            <span className="text-sm font-medium whitespace-nowrap">{option.label}</span>
-          </label>
-        ))}
-      </RadioGroup>
-    </section>
+    <SettingsRow label={label}>
+      <span className="relative flex items-center text-[13px] font-normal text-muted-foreground">
+        <select
+          value={value}
+          aria-label={label}
+          onChange={(event) => onChange(event.target.value)}
+          className="appearance-none rounded-md py-1 pr-5 pl-2 text-right [text-align-last:right]"
+        >
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <ChevronDownIcon size={14} className="pointer-events-none absolute right-0" />
+      </span>
+    </SettingsRow>
   );
 }

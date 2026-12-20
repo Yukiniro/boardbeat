@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  CircleArrowUpIcon,
+  ArrowUpRightIcon,
   KeyboardIcon,
   LoaderCircleIcon,
   ShieldAlertIcon,
-  SlidersHorizontalIcon,
   Volume2Icon,
   VolumeXIcon,
 } from "lucide-react";
 
 import { Keyboard } from "@/components/keyboard";
 import { PanelDialog } from "@/components/panel-dialog";
+import { SettingsGroup, SettingsRow, SettingsSheet } from "@/components/settings-sheet";
 import { SoundPicker } from "@/components/sound-picker";
 import { LanguageSetting, ThemeSetting } from "@/components/theme-setting";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -32,12 +32,25 @@ export default function App() {
   const [status, setStatus] = useState<Status | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [volume, setVolume] = useState<number | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const dragging = useRef(false);
   const locale = status?.locale ?? initialLocale(navigator.language);
+  const loaded = status !== null;
 
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    const openSettings = (event: KeyboardEvent) => {
+      if (event.key !== "," || !(event.ctrlKey || event.metaKey)) return;
+      event.preventDefault();
+      setSettingsOpen(true);
+    };
+    window.addEventListener("keydown", openSettings);
+    return () => window.removeEventListener("keydown", openSettings);
+  }, [loaded]);
 
   const apply = useCallback((next: Status) => {
     if (next.paused) dragging.current = false;
@@ -81,7 +94,9 @@ export default function App() {
             </>
           )}
         </div>
-        <ThemeSetting locale={locale} />
+        <SettingsGroup>
+          <ThemeSetting locale={locale} />
+        </SettingsGroup>
       </Shell>
     );
   }
@@ -102,56 +117,44 @@ export default function App() {
     <Shell>
       <div className="sound-controls">
         <div>
-          <header className="flex items-center gap-4">
+          <header className="flex items-center gap-3">
             <label htmlFor="sound-enabled" className="mr-auto text-[15px] font-semibold">
               {t(locale, "sound")}
             </label>
-            <PanelDialog
-              locale={locale}
-              title={t(locale, "preferences")}
-              trigger={
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  title={t(locale, "preferences")}
-                  aria-label={t(locale, "preferences")}
-                  className="text-muted-foreground"
-                >
-                  <SlidersHorizontalIcon className="size-[18px]" />
-                </Button>
-              }
-            >
+            <SettingsSheet locale={locale} open={settingsOpen} onOpenChange={setSettingsOpen}>
+              <SettingsGroup title={t(locale, "settingsGeneral")}>
+                <SettingsRow label={t(locale, "launchAtLogin")}>
+                  <Switch
+                    checked={status.autostart}
+                    onCheckedChange={(on) => run(() => boardbeat.setAutostart(on))}
+                    aria-label={t(locale, "launchAtLogin")}
+                  />
+                </SettingsRow>
+                <SettingsRow label={t(locale, "desktopIsland")}>
+                  <Switch
+                    checked={status.island}
+                    onCheckedChange={(on) => run(() => boardbeat.setIsland(on))}
+                    aria-label={t(locale, "desktopIsland")}
+                  />
+                </SettingsRow>
+                <ThemeSetting locale={locale} />
+                <LanguageSetting
+                  locale={locale}
+                  preference={status.localePreference}
+                  onChange={(preference) => run(() => boardbeat.setLocale(preference))}
+                />
+              </SettingsGroup>
               {status.update && (
-                <Button onClick={() => run(boardbeat.openUpdate)}>
-                  <CircleArrowUpIcon data-icon="inline-start" />
-                  {t(locale, "updateTo").replace("{version}", status.update.version)}
-                </Button>
+                <SettingsGroup title={t(locale, "settingsAbout")}>
+                  <SettingsRow
+                    label={t(locale, "updateTo").replace("{version}", status.update.version)}
+                    onClick={() => run(boardbeat.openUpdate)}
+                  >
+                    <ArrowUpRightIcon className="size-4 text-muted-foreground" />
+                  </SettingsRow>
+                </SettingsGroup>
               )}
-              <label className="flex items-center justify-between gap-4">
-                <span className="text-sm font-medium">{t(locale, "launchAtLogin")}</span>
-                <Switch
-                  checked={status.autostart}
-                  onCheckedChange={(on) => run(() => boardbeat.setAutostart(on))}
-                  aria-label={t(locale, "launchAtLogin")}
-                />
-              </label>
-
-              <label className="flex items-center justify-between gap-4">
-                <span className="text-sm font-medium">{t(locale, "desktopIsland")}</span>
-                <Switch
-                  checked={status.island}
-                  onCheckedChange={(on) => run(() => boardbeat.setIsland(on))}
-                  aria-label={t(locale, "desktopIsland")}
-                />
-              </label>
-
-              <ThemeSetting locale={locale} />
-              <LanguageSetting
-                locale={locale}
-                preference={status.localePreference}
-                onChange={(preference) => run(() => boardbeat.setLocale(preference))}
-              />
-            </PanelDialog>
+            </SettingsSheet>
             <Switch
               id="sound-enabled"
               checked={enabled}
