@@ -9,12 +9,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use boardbeat_core::{PackInfo, PhysicalKey, Soundpack, TrackerStats};
-use boardbeat_input::{InputError, InputService, Permission};
+use boardbeat_input::{InputError, InputEvent, InputService, Permission};
 use serde::Serialize;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::path::BaseDirectory;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, LogicalSize, Manager, RunEvent, State, WindowEvent, Wry};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, RunEvent, State, WindowEvent, Wry};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 use engine::{AudioStatus, Command, EngineHandle, PreviewEdge};
@@ -75,6 +75,7 @@ struct Status {
     input: InputStatus,
     audio: AudioStatus,
     paused: bool,
+    island: bool,
     volume: f32,
     autostart: bool,
     pack: PackInfo,
@@ -95,6 +96,7 @@ impl AppState {
             input: self.input.lock().unwrap().status.clone(),
             audio: engine.audio,
             paused: settings.paused,
+            island: settings.island,
             volume: settings.volume,
             autostart: *self.autostart.lock().unwrap(),
             pack: self.pack(&settings.pack).info.clone(),
@@ -201,14 +203,28 @@ impl AppState {
 
     /// Starts observing the keyboard if it is not already running. Safe to
     /// call repeatedly, e.g. while waiting for the permission to be granted.
-    fn start_input(&self) {
+    fn start_input(&self, app: &AppHandle) {
         let mut input = self.input.lock().unwrap();
         if input.service.is_some() {
             return;
         }
         let tx = self.engine.sender();
+        let app = app.clone();
         let sink = Box::new(move |event| {
+            let code = match &event {
+                InputEvent::Down { key, repeat: false } => Some(key.code()),
+                _ => None,
+            };
             let _ = tx.send(Command::Input(event));
+            if let Some(code) = code {
+                let ui = app.clone();
+                // The event callback runs on the input thread. Emitting there waits on the
+                // webview, which can be waiting on this callback.
+                app.run_on_main_thread(move || {
+                    let _ = ui.emit("key-strike", code);
+                })
+                .ok();
+            }
         });
         match InputService::start(sink) {
             Ok(service) => {
@@ -299,6 +315,22 @@ fn set_paused(state: State<'_, AppState>, paused: bool) -> Status {
 }
 
 #[tauri::command]
+fn set_island(app: AppHandle, state: State<'_, AppState>, island: bool) -> Status {
+    state.update_settings(|s| s.island = island);
+    if !island && let Some(window) = app.get_webview_window("island") {
+        let _ = window.hide();
+    }
+    state.status()
+}
+
+#[tauri::command]
+fn arm_island(app: AppHandle) {
+    if let Some(window) = app.get_webview_window("island") {
+        let _ = window.set_ignore_cursor_events(true);
+    }
+}
+
+#[tauri::command]
 fn set_autostart(app: AppHandle, state: State<'_, AppState>, enabled: bool) -> Result<Status, String> {
     let manager = app.autolaunch();
     if enabled { manager.enable() } else { manager.disable() }.map_err(|e| e.to_string())?;
@@ -325,11 +357,11 @@ fn preview(state: State<'_, AppState>, key: PhysicalKey, edge: PreviewEdge) {
 }
 
 #[tauri::command]
-fn request_input_permission(state: State<'_, AppState>) -> Status {
+fn request_input_permission(app: AppHandle, state: State<'_, AppState>) -> Status {
     if boardbeat_input::permission() != Permission::Granted {
         boardbeat_input::request_permission();
     }
-    state.start_input();
+    state.start_input(&app);
     state.status()
 }
 
@@ -482,8 +514,11 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         update: Mutex::new(None),
         tray: Tray { icon: tray, menu, pause: pause_item, pack_menu, pack_items, open: open_item, quit: quit_item },
     });
+    if let Some(island) = app.get_webview_window("island") {
+        let _ = island.set_ignore_cursor_events(true);
+    }
     app.state::<AppState>().relabel_menus();
-    app.state::<AppState>().start_input();
+    app.state::<AppState>().start_input(app.handle());
     if !std::env::args().any(|arg| arg == AUTOSTART_ARG) {
         show_settings(app.handle());
     }
@@ -495,7 +530,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             let state = handle.state::<AppState>();
             let waiting = matches!(state.input.lock().unwrap().status, InputStatus::NeedsPermission);
             if waiting && boardbeat_input::permission() == Permission::Granted {
-                state.start_input();
+                state.start_input(&handle);
             }
             if !waiting {
                 break;
@@ -531,6 +566,9 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![AUTOSTART_ARG])))
         .setup(setup)
         .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
             let Some(state) = window.try_state::<AppState>() else { return };
             match event {
                 WindowEvent::Resized(size) if size.width > 0 && size.height > 0 => {
@@ -555,6 +593,8 @@ pub fn run() {
             get_status,
             set_volume,
             set_paused,
+            set_island,
+            arm_island,
             set_autostart,
             set_pack,
             set_locale,

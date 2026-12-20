@@ -14,6 +14,14 @@ export default defineConfig(() => ({
     },
   },
   clearScreen: false,
+  build: {
+    rollupOptions: {
+      input: {
+        main: path.resolve(__dirname, "index.html"),
+        island: path.resolve(__dirname, "island.html"),
+      },
+    },
+  },
   server: {
     port: 5391,
     strictPort: true,

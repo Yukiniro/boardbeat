@@ -20,6 +20,24 @@
         "minHeight": 448,
         "resizable": true,
         "visible": false
+      },
+      {
+        "label": "island",
+        "url": "island.html",
+        "title": "BoardBeat",
+        "width": 360,
+        "height": 64,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "focus": false,
+        "focusable": false,
+        "visible": false,
+        "shadow": false,
+        "backgroundColor": "#00000000",
+        "backgroundThrottling": "disabled"
       }
     ],
     "security": {
