@@ -1,8 +1,10 @@
 name: ci
 
-# One Ubuntu runner. Key-decoding tests run on any host. The macOS and Windows
-# listeners compile only for their own targets, so this job clippy-checks those
-# targets here instead of paying for two extra runners. Installers stay in build.yml.
+# Ubuntu runs the frontend and the workspace tests. Key-decoding tests run on
+# any host. The macOS and Windows listeners compile only for their own targets,
+# so Ubuntu clippy-checks those targets. The app crate also has macOS-only and
+# Windows-only code, so macos-latest and windows-latest compile and test
+# boardbeat. Installers stay in build.yml.
 on:
   push:
     branches: [main]
@@ -71,3 +73,44 @@ jobs:
         run: |
           cargo clippy -p boardbeat-input --target aarch64-apple-darwin -- -D warnings
           cargo clippy -p boardbeat-input --target x86_64-pc-windows-msvc -- -D warnings
+
+  check-native:
+    name: check-${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macos
+          - os: windows-latest
+            name: windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: install pnpm and Node.js
+        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        with:
+          runtime: node@lts
+          cache: true
+          install: false
+
+      # tauri-build reads frontendDist, which is gitignored.
+      - name: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: '. -> target'
+
+      - name: test
+        run: cargo test -p boardbeat
+
+      - name: clippy
+        run: cargo clippy -p boardbeat --all-targets -- -D warnings
