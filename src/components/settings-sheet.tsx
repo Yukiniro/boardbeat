@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { XIcon } from "lucide-react";
+import { SettingsIcon, XIcon } from "lucide-react";
 import { Dialog } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
@@ -20,8 +20,16 @@ export function SettingsSheet({
   const title = t(locale, "preferences");
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Trigger className="h-8 rounded-[9px] bg-(--surface) px-2.5 text-[13px] font-medium hover:bg-[color-mix(in_srgb,var(--surface),var(--foreground)_5%)]">
-        {title}
+      <Dialog.Trigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          title={title}
+          aria-label={title}
+          className="settings-entry text-muted-foreground"
+        >
+          <SettingsIcon className="size-[18px]" />
+        </Button>
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-slate-950/25 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0" />

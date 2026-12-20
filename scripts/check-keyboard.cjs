@@ -103,12 +103,14 @@ async function check(browser, platform, width, height) {
   await page.evaluate(() => document.fonts.ready);
   assert.equal(await page.locator("footer").count(), 0);
   assert(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight));
+  const settings = (name) => page.getByRole("button", { name, exact: true });
   const sound = page.getByRole("switch", { name: "音效开关" });
   const slider = page.getByRole("slider", { name: "音量" });
-  const toggle = await sound.boundingBox();
+  const gear = await settings("设置").boundingBox();
   const volume = await page.locator(".volume-control").boundingBox();
   const split = width >= 768;
-  assert(toggle.x > volume.x + volume.width / 2 && toggle.y < volume.y);
+  assert(gear.x < volume.x + 8 && gear.y > volume.y);
+  assert.equal(await sound.count(), 0);
   const tone = page.getByRole("radiogroup", { name: "音色" });
   const tap = { key: "KeyG", edge: "tap" };
   assert.equal(await tone.getByRole("radio").count(), packs.length);
@@ -272,7 +274,6 @@ async function check(browser, platform, width, height) {
   await menu.waitFor({ state: "hidden" });
   assert.deepEqual(await positions(), before);
   await tone.getByRole("radio", { name: "屈曲弹簧" }).click();
-  const settings = (name) => page.getByRole("button", { name, exact: true });
   const language = (name) => dialog.getByRole("combobox", { name });
   const settled = () =>
     dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
@@ -286,6 +287,7 @@ async function check(browser, platform, width, height) {
     height,
   });
   assert.deepEqual(await dialog.getByRole("heading").allInnerTexts(), ["设置", "通用"]);
+  assert(await dialog.getByRole("switch", { name: "音效开关" }).isChecked());
   const login = dialog.getByRole("switch", { name: "开机自动启动" });
   await login.click();
   assert(await login.isChecked());
@@ -478,10 +480,13 @@ async function check(browser, platform, width, height) {
   await tone.getByRole("radio", { name: "红轴" }).click();
   await slider.press("ArrowLeft");
   await page.getByText("59%", { exact: true }).waitFor();
+  await settings("设置").click();
   await sound.click();
+  await kb.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
   await slider.waitFor({ state: "hidden" });
   assert.equal(await page.getByText("59%", { exact: true }).count(), 0);
-  assert.deepEqual(await sound.boundingBox(), toggle);
+  assert.deepEqual(await settings("设置").boundingBox(), gear);
   assert.deepEqual(await board.boundingBox(), bounds);
   await page.getByRole("button", { name: "试听当前音色" }).click();
   await key("KeyL").click();
@@ -491,7 +496,10 @@ async function check(browser, platform, width, height) {
     { key: "KeyL", edge: "down" },
     { key: "KeyL", edge: "up" },
   ]);
+  await settings("设置").click();
   await sound.click();
+  await kb.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
   await slider.waitFor();
   assert.equal(await slider.getAttribute("aria-valuenow"), "59");
   if (platform === "macos") {

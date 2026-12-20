@@ -117,50 +117,8 @@ export default function App() {
     <Shell>
       <div className="sound-controls">
         <div>
-          <header className="flex items-center gap-3">
-            <label htmlFor="sound-enabled" className="mr-auto text-[15px] font-semibold">
-              {t(locale, "sound")}
-            </label>
-            <SettingsSheet locale={locale} open={settingsOpen} onOpenChange={setSettingsOpen}>
-              <SettingsGroup title={t(locale, "settingsGeneral")}>
-                <SettingsRow label={t(locale, "launchAtLogin")}>
-                  <Switch
-                    checked={status.autostart}
-                    onCheckedChange={(on) => run(() => boardbeat.setAutostart(on))}
-                    aria-label={t(locale, "launchAtLogin")}
-                  />
-                </SettingsRow>
-                <SettingsRow label={t(locale, "desktopIsland")}>
-                  <Switch
-                    checked={status.island}
-                    onCheckedChange={(on) => run(() => boardbeat.setIsland(on))}
-                    aria-label={t(locale, "desktopIsland")}
-                  />
-                </SettingsRow>
-                <ThemeSetting locale={locale} />
-                <LanguageSetting
-                  locale={locale}
-                  preference={status.localePreference}
-                  onChange={(preference) => run(() => boardbeat.setLocale(preference))}
-                />
-              </SettingsGroup>
-              {status.update && (
-                <SettingsGroup title={t(locale, "settingsAbout")}>
-                  <SettingsRow
-                    label={t(locale, "updateTo").replace("{version}", status.update.version)}
-                    onClick={() => run(boardbeat.openUpdate)}
-                  >
-                    <ArrowUpRightIcon className="size-4 text-muted-foreground" />
-                  </SettingsRow>
-                </SettingsGroup>
-              )}
-            </SettingsSheet>
-            <Switch
-              id="sound-enabled"
-              checked={enabled}
-              onCheckedChange={(on) => run(() => boardbeat.setPaused(!on))}
-              aria-label={t(locale, "soundSwitch")}
-            />
+          <header>
+            <p className="text-[15px] font-semibold">{t(locale, "sound")}</p>
           </header>
           {issue && (
             <PanelDialog
@@ -238,6 +196,47 @@ export default function App() {
           onError={setError}
         />
       </section>
+      <SettingsSheet locale={locale} open={settingsOpen} onOpenChange={setSettingsOpen}>
+        <SettingsGroup title={t(locale, "settingsGeneral")}>
+          <SettingsRow label={t(locale, "sound")}>
+            <Switch
+              checked={enabled}
+              onCheckedChange={(on) => run(() => boardbeat.setPaused(!on))}
+              aria-label={t(locale, "soundSwitch")}
+            />
+          </SettingsRow>
+          <SettingsRow label={t(locale, "launchAtLogin")}>
+            <Switch
+              checked={status.autostart}
+              onCheckedChange={(on) => run(() => boardbeat.setAutostart(on))}
+              aria-label={t(locale, "launchAtLogin")}
+            />
+          </SettingsRow>
+          <SettingsRow label={t(locale, "desktopIsland")}>
+            <Switch
+              checked={status.island}
+              onCheckedChange={(on) => run(() => boardbeat.setIsland(on))}
+              aria-label={t(locale, "desktopIsland")}
+            />
+          </SettingsRow>
+          <ThemeSetting locale={locale} />
+          <LanguageSetting
+            locale={locale}
+            preference={status.localePreference}
+            onChange={(preference) => run(() => boardbeat.setLocale(preference))}
+          />
+        </SettingsGroup>
+        {status.update && (
+          <SettingsGroup title={t(locale, "settingsAbout")}>
+            <SettingsRow
+              label={t(locale, "updateTo").replace("{version}", status.update.version)}
+              onClick={() => run(boardbeat.openUpdate)}
+            >
+              <ArrowUpRightIcon className="size-4 text-muted-foreground" />
+            </SettingsRow>
+          </SettingsGroup>
+        )}
+      </SettingsSheet>
     </Shell>
   );
 }
