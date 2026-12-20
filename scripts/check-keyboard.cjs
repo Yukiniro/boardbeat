@@ -454,7 +454,7 @@ async function check(browser, platform, width, height) {
   );
   await kb.up("Space");
   assert.deepEqual(await calls(), []);
-  await tone.getByRole("radio", { name: "MX Red" }).click();
+  await tone.getByRole("radio", { name: "红轴" }).click();
   await slider.press("ArrowLeft");
   await page.getByText("59%", { exact: true }).waitFor();
   await sound.click();
@@ -495,7 +495,7 @@ async function check(browser, platform, width, height) {
     await page.getByRole("button", { name: /找不到可用的音频输出/ }).click();
     await dialog.getByRole("alert").waitFor();
     await kb.press("Escape");
-    assert(await tone.getByRole("radio", { name: "HHKB Topre" }).isChecked());
+    assert(await tone.getByRole("radio", { name: "静电容" }).isChecked());
     assert.deepEqual(await calls(), []);
   }
   await page.close();
