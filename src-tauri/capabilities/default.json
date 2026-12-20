@@ -1,7 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the settings window",
-  "windows": ["main"],
-  "permissions": ["core:default", "core:window:allow-set-theme"]
+  "description": "Capability for the settings and island windows",
+  "windows": ["main", "island"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-set-theme",
+    "core:window:allow-show",
+    "core:window:allow-hide",
+    "core:window:allow-set-size",
+    "core:window:allow-set-position"
+  ]
 }

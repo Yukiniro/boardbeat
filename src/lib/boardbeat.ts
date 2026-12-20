@@ -27,6 +27,7 @@ export type Status = {
   input: InputStatus;
   audio: AudioStatus;
   paused: boolean;
+  island: boolean;
   volume: number;
   autostart: boolean;
   pack: PackInfo;
@@ -50,6 +51,8 @@ export const boardbeat = {
   status: () => invoke<Status>("get_status"),
   setVolume: (volume: number) => invoke<Status>("set_volume", { volume }),
   setPaused: (paused: boolean) => invoke<Status>("set_paused", { paused }),
+  setIsland: (island: boolean) => invoke<Status>("set_island", { island }),
+  armIsland: () => invoke<void>("arm_island"),
   setAutostart: (enabled: boolean) => invoke<Status>("set_autostart", { enabled }),
   setPack: (id: string) => invoke<Status>("set_pack", { id }),
   setLocale: (preference: LocalePreference) => invoke<Status>("set_locale", { preference }),

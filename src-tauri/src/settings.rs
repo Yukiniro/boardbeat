@@ -12,6 +12,7 @@ pub const DEFAULT_PACK: &str = "mx-blue";
 pub struct Settings {
     pub volume: f32,
     pub paused: bool,
+    pub island: bool,
     pub pack: String,
     pub locale: LocalePreference,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -23,6 +24,7 @@ impl Default for Settings {
         Settings {
             volume: 0.6,
             paused: false,
+            island: true,
             pack: DEFAULT_PACK.to_owned(),
             locale: LocalePreference::System,
             window_size: None,
@@ -84,6 +86,7 @@ mod tests {
     fn a_file_without_locale_keeps_its_settings_and_follows_the_system() {
         let settings = load("no-locale", r#"{ "volume": 0.3, "paused": true, "pack": "mx-red" }"#);
         assert_eq!((settings.volume, settings.paused, settings.pack.as_str()), (0.3, true, "mx-red"));
+        assert!(settings.island);
         assert_eq!(settings.locale, LocalePreference::System);
         assert_eq!(settings.window_size, None);
     }

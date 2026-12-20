@@ -136,6 +136,15 @@ export default function App() {
                 />
               </label>
 
+              <label className="flex items-center justify-between gap-4">
+                <span className="text-sm font-medium">{t(locale, "desktopIsland")}</span>
+                <Switch
+                  checked={status.island}
+                  onCheckedChange={(on) => run(() => boardbeat.setIsland(on))}
+                  aria-label={t(locale, "desktopIsland")}
+                />
+              </label>
+
               <ThemeSetting locale={locale} />
               <LanguageSetting
                 locale={locale}
