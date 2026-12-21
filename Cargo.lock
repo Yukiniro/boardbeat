@@ -207,7 +207,7 @@ dependencies = [
 
 [[package]]
 name = "boardbeat"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "boardbeat-core",
  "boardbeat-input",
@@ -224,7 +224,7 @@ dependencies = [
 
 [[package]]
 name = "boardbeat-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "hound",
  "serde",
@@ -233,7 +233,7 @@ dependencies = [
 
 [[package]]
 name = "boardbeat-input"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "boardbeat-core",
  "objc2-core-foundation",
