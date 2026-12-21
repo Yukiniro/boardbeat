@@ -239,7 +239,10 @@ async function check(browser, platform, width, height) {
     width: sheetWidth,
     height,
   });
-  assert.deepEqual(await dialog.getByRole("heading").allInnerTexts(), ["设置", "通用"]);
+  assert.deepEqual(await dialog.getByRole("heading").allInnerTexts(), ["设置", "通用", "关于"]);
+  await dialog.getByText("BoardBeat 0.3.1").waitFor();
+  await dialog.getByRole("button", { name: "检查更新" }).click();
+  await dialog.getByText("已是最新版本").waitFor();
   assert(await dialog.getByRole("switch", { name: "音效开关" }).isChecked());
   const login = dialog.getByRole("switch", { name: "开机自动启动" });
   await login.click();
@@ -487,16 +490,31 @@ async function check(browser, platform, width, height) {
   }
   if (height === 760) {
     await page.evaluate(() => {
-      window.__boardbeatMock.status.update = { version: "9.9.9", page: "" };
+      window.__boardbeatMock.setUpdate({
+        state: "available",
+        version: "9.9.9",
+        notes: "修复按键声音。",
+        canInstall: true,
+      });
     });
     await settings("设置").click();
     await dialog.getByRole("heading", { name: "关于" }).waitFor();
-    await dialog.getByRole("button", { name: "更新到 9.9.9" }).click();
+    await dialog.getByText("新版本 9.9.9").waitFor();
+    await dialog.getByRole("button", { name: "查看更新内容" }).click();
     assert(
       await page.evaluate(() =>
         window.__boardbeatMock.calls.some((call) => call.cmd === "open_update"),
       ),
     );
+    await dialog.getByRole("button", { name: "更新并重启" }).click();
+    assert(
+      await page.evaluate(() =>
+        window.__boardbeatMock.calls.some(
+          (call) => call.cmd === "install_update" && call.args.version === "9.9.9",
+        ),
+      ),
+    );
+    await dialog.getByText("正在下载更新").waitFor();
     await kb.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     await page.evaluate(() => {

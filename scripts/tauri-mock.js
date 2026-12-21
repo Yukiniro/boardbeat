@@ -99,7 +99,8 @@
     },
     locale: options.locale ?? "zh-CN",
     localePreference: options.localePreference ?? "zh-CN",
-    update: options.update ?? null,
+    version: options.version ?? "0.3.1",
+    update: options.update ?? { state: "idle" },
     stats: {
       presses: 0,
       releases: 0,
@@ -235,8 +236,25 @@
       cmd === "arm_island" ||
       cmd === "open_input_settings" ||
       cmd === "open_update" ||
+      cmd === "check_update" ||
+      cmd === "install_update" ||
       cmd === "restart_app"
     ) {
+      if (cmd === "check_update") {
+        status.update = options.afterCheck ?? { state: "current" };
+      }
+      if (cmd === "install_update") {
+        const update = status.update;
+        if (update.state !== "available" || update.version !== args.version || !update.canInstall) {
+          throw new Error("update is not ready to install");
+        }
+        status.update = {
+          state: "downloading",
+          version: args.version,
+          downloaded: 0,
+          total: options.downloadTotal ?? 4_000_000,
+        };
+      }
       return;
     }
     if (
@@ -264,6 +282,10 @@
       emitEvent(event, payload);
     },
     snapshot,
+    setUpdate(update) {
+      status.update = update;
+      emitEvent("boardbeat://update-changed");
+    },
   };
   window.selectFromTray = (id) => {
     status.pack = packById(id);

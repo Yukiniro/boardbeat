@@ -154,7 +154,6 @@ pub fn messages(locale: Locale) -> &'static Messages {
 }
 
 impl Messages {
-    #[cfg(target_os = "macos")]
     pub fn menu_label(&self, key: &str) -> &str {
         &self.others[key]
     }

@@ -19,6 +19,7 @@
     "test:commits": "node --test scripts/lint-commits.test.mjs",
     "test:island": "node --test scripts/island-keys.test.mjs",
     "playwright": "node scripts/playwright-node.cjs",
+    "check:update": "node scripts/playwright-node.cjs scripts/check-update.cjs",
     "check:keyboard": "node scripts/playwright-node.cjs scripts/check-keyboard.cjs",
     "prepare": "node scripts/install-hooks.mjs",
     "tauri": "tauri",
