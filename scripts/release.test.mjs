@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -209,7 +216,8 @@ test("release notes keep one version and the install note", () => {
   const notes = run("node", [path.join(repo, "scripts/release-notes.mjs"), "0.2.0"], { cwd: dir });
   assert.equal(notes.status, 0, notes.stderr);
   assert.match(notes.stdout, /Add a dark theme/);
-  assert.doesNotMatch(notes.stdout, /First release/);
+  assert.doesNotMatch(notes.stdout, /First release|### Minor Changes/);
+  assert.match(notes.stdout, /boardbeat-install[\s\S]+输入监控/);
   assert.match(notes.stdout, /下载对应系统的安装包/);
 
   const missing = run("node", [path.join(repo, "scripts/release-notes.mjs"), "9.9.9"], {
@@ -228,7 +236,10 @@ test("release keeps accumulated changesets until the command runs", () => {
   commitAll(dir, "init");
   pushMain(dir);
   const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` };
-  const outputFile = path.join(mkdtempSync(path.join(tmpdir(), "boardbeat-output-")), "github-output");
+  const outputFile = path.join(
+    mkdtempSync(path.join(tmpdir(), "boardbeat-output-")),
+    "github-output",
+  );
   const release = () => {
     writeFileSync(outputFile, "");
     return run("node", [path.join(repo, "scripts/release-tag.mjs")], {
@@ -281,7 +292,7 @@ test("release keeps accumulated changesets until the command runs", () => {
   assert.equal(again.status, 0, again.stderr);
   assert.match(again.stdout, /already releases/);
   assert.equal(git(remote, ["rev-parse", "v0.2.0^{commit}"]), first);
-  assert.equal(releasedTag(outputFile), "v0.2.0");
+  assert.equal(releasedTag(outputFile), "");
 
   writeChangeset(dir, "later", "patch", "Adjust the volume.");
   commitAll(dir, "later");
@@ -323,7 +334,10 @@ exec ${realGit} "$@"
   );
   chmodSync(path.join(wrapper, "git"), 0o755);
 
-  const outputFile = path.join(mkdtempSync(path.join(tmpdir(), "boardbeat-output-")), "github-output");
+  const outputFile = path.join(
+    mkdtempSync(path.join(tmpdir(), "boardbeat-output-")),
+    "github-output",
+  );
   writeFileSync(outputFile, "");
   const failed = run("node", [path.join(repo, "scripts/release-tag.mjs")], {
     cwd: dir,

@@ -114,7 +114,6 @@ function publishTag(tag, version) {
     run("git", ["fetch", "origin", "tag", tag]);
     if (releaseIsCurrent(tag, version)) {
       console.log(`${tag} already releases this version.`);
-      noteReleasedTag(tag);
       return;
     }
     console.error(`${tag} exists and is not a release of ${version} on this history.`);
@@ -182,7 +181,6 @@ if (remoteHead !== head() && !unpushedReleaseCommit(branch, version)) {
     run("git", ["fetch", "origin", "tag", `v${version}`]);
     if (releaseIsCurrent(`v${version}`, version)) {
       console.log(`v${version} already releases this version.`);
-      noteReleasedTag(`v${version}`);
       process.exit(0);
     }
   }
