@@ -56,12 +56,14 @@ async function check(browser, platform, width, height) {
   await page.evaluate(() => document.fonts.ready);
   assert.equal(await page.locator("footer").count(), 0);
   assert(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight));
+  const settings = (name) => page.getByRole("button", { name, exact: true });
   const sound = page.getByRole("switch", { name: "音效开关" });
   const slider = page.getByRole("slider", { name: "音量" });
-  const toggle = await sound.boundingBox();
+  const gear = await settings("设置").boundingBox();
   const volume = await page.locator(".volume-control").boundingBox();
   const split = width >= 768;
-  assert(toggle.x > volume.x + volume.width / 2 && toggle.y < volume.y);
+  assert(gear.x < volume.x + 8 && gear.y > volume.y);
+  assert.equal(await sound.count(), 0);
   const tone = page.getByRole("radiogroup", { name: "音色" });
   const tap = { key: "KeyG", edge: "tap" };
   assert.equal(await tone.getByRole("radio").count(), packs.length);
@@ -225,40 +227,54 @@ async function check(browser, platform, width, height) {
   await menu.waitFor({ state: "hidden" });
   assert.deepEqual(await positions(), before);
   await tone.getByRole("radio", { name: "屈曲弹簧" }).click();
-  const preferences = page.getByRole("button", { name: "通用设置" });
-  await preferences.click();
+  const language = (name) => dialog.getByRole("combobox", { name });
+  const settled = () =>
+    dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  await settings("设置").click();
+  await settled();
+  const sheetWidth = Math.min(360, width);
+  assert.deepEqual(await dialog.boundingBox(), {
+    x: width - sheetWidth,
+    y: 0,
+    width: sheetWidth,
+    height,
+  });
+  assert.deepEqual(await dialog.getByRole("heading").allInnerTexts(), ["设置", "通用"]);
+  assert(await dialog.getByRole("switch", { name: "音效开关" }).isChecked());
   const login = dialog.getByRole("switch", { name: "开机自动启动" });
   await login.click();
   assert(await login.isChecked());
-  await page
-    .getByRole("radiogroup", { name: "语言" })
-    .getByRole("radio", { name: "English" })
-    .click();
+  const theme = dialog.getByRole("combobox", { name: "外观" });
+  await theme.selectOption("dark");
+  await page.locator("html.dark").waitFor();
+  await theme.selectOption("system");
+  await page.locator("html:not(.dark)").waitFor();
+  await language("语言").selectOption("en");
+  await dialog.getByRole("heading", { name: "Settings" }).waitFor();
   await kb.press("Escape");
   await checkStyles("Keyboard style", "Classic", "Slim");
   assert.equal(await page.getByRole("button", { name: /Keyboard layout/ }).count(), 1);
   assert.equal(await page.evaluate(() => document.documentElement.lang), "en");
   await title("Buckling Spring").waitFor();
   await page.getByRole("radio", { name: "Typewriter" }).waitFor();
-  await page.getByRole("button", { name: "Preferences" }).click();
-  await page
-    .getByRole("radiogroup", { name: "Language" })
-    .getByRole("radio", { name: "繁體中文" })
-    .click();
+  await settings("Settings").click();
+  await language("Language").selectOption("zh-TW");
   await kb.press("Escape");
   await checkStyles("鍵盤外觀", "經典", "輕薄");
   assert.equal(await page.getByRole("button", { name: /鍵盤配列/ }).count(), 1);
   assert.equal(await page.evaluate(() => document.documentElement.lang), "zh-TW");
   await title("屈曲彈簧").waitFor();
   await page.getByRole("radio", { name: "打字機" }).waitFor();
-  await page.getByRole("button", { name: "一般設定" }).click();
-  await page
-    .getByRole("radiogroup", { name: "語言" })
-    .getByRole("radio", { name: "跟隨系統" })
-    .click();
+  await settings("設定").click();
+  await language("語言").selectOption("system");
   await kb.press("Escape");
   await designs.waitFor();
   await title("屈曲弹簧").waitFor();
+  await kb.press(platform === "macos" ? "Meta+Comma" : "Control+Comma");
+  await dialog.getByRole("heading", { name: "设置" }).waitFor();
+  await settled();
+  await page.mouse.click(4, height / 2);
+  await dialog.waitFor({ state: "hidden" });
   assert.deepEqual(await calls(), [tap]);
   assert.equal(await page.evaluate(() => document.documentElement.lang), "zh-CN");
   await page.evaluate(() => localStorage.setItem("keyboard-design", "ocean"));
@@ -417,10 +433,13 @@ async function check(browser, platform, width, height) {
   await tone.getByRole("radio", { name: "红轴" }).click();
   await slider.press("ArrowLeft");
   await page.getByText("59%", { exact: true }).waitFor();
+  await settings("设置").click();
   await sound.click();
+  await kb.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
   await slider.waitFor({ state: "hidden" });
   assert.equal(await page.getByText("59%", { exact: true }).count(), 0);
-  assert.deepEqual(await sound.boundingBox(), toggle);
+  assert.deepEqual(await settings("设置").boundingBox(), gear);
   assert.deepEqual(await board.boundingBox(), bounds);
   await page.getByRole("button", { name: "试听当前音色" }).click();
   await key("KeyL").click();
@@ -430,7 +449,10 @@ async function check(browser, platform, width, height) {
     { key: "KeyL", edge: "down" },
     { key: "KeyL", edge: "up" },
   ]);
+  await settings("设置").click();
   await sound.click();
+  await kb.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
   await slider.waitFor();
   assert.equal(await slider.getAttribute("aria-valuenow"), "59");
   if (platform === "macos") {
@@ -448,6 +470,19 @@ async function check(browser, platform, width, height) {
     await notice.waitFor({ state: "hidden", timeout: 3000 });
   }
   if (height === 760) {
+    await page.evaluate(() => {
+      window.__boardbeatMock.status.update = { version: "9.9.9", page: "" };
+    });
+    await settings("设置").click();
+    await dialog.getByRole("heading", { name: "关于" }).waitFor();
+    await dialog.getByRole("button", { name: "更新到 9.9.9" }).click();
+    assert(
+      await page.evaluate(() =>
+        window.__boardbeatMock.calls.some((call) => call.cmd === "open_update"),
+      ),
+    );
+    await kb.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
     await page.evaluate(() => {
       window.selectFromTray("hhkb-topre");
       window.setAudioState("unavailable");
