@@ -180,6 +180,31 @@ pnpm release
 
 `package.json` 是 `"private": true`。这个流程不把包发到 npm。
 
+### BoardBeat 更新签名与升级兼容
+
+应用名和安装包前缀用 `BoardBeat`，可执行文件、脚本路径与工作流附件前缀用 `boardbeat`。Windows 的 `bundle.publisher` 显式设为 `BoardBeat`，避免 Tauri 从历史标识推导发布者。这项元数据不提供 Authenticode 签名。
+
+应用内更新准备使用 `Yukiniro/boardbeat` 的 Release。确认目标版本后读取 `https://github.com/Yukiniro/boardbeat/releases/download/vX.Y.Z/latest.json`。保留 Tauri 规定的清单名与 `.sig` 后缀。当前客户端仍打开发布页，工作流只预留了以下签名映射。
+
+| 本地文件或值 | GitHub Actions Secret | Tauri 构建变量 |
+| --- | --- | --- |
+| `~/.tauri/boardbeat.key` 的内容 | `BOARDBEAT_UPDATER_PRIVATE_KEY` | `TAURI_SIGNING_PRIVATE_KEY` |
+| 密钥密码 | `BOARDBEAT_UPDATER_PRIVATE_KEY_PASSWORD` | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` |
+
+仅受信任的 `v*` 标签构建应取得生产密钥。启用前保护标签和密钥，备份私钥与密码。公钥文件为 `~/.tauri/boardbeat.key.pub`，将其内容内置到更新器。续发版本沿用同一密钥对。不要把私钥、密码或带密钥的环境文件放进仓库或附件。
+
+#### 历史标识兼容
+
+先保留已发布的 `app.keysound.desktop`。修改标识会改变 Tauri 的配置目录，也可能让 WebView 看不到原有偏好。启动时优先读取 `boardbeat.theme`，仅在新值缺失或无效时复制有效的 `keysound.theme`。旧值留给回退版本，后续选择只写新键。
+
+将来切换到 `app.boardbeat.desktop` 前，先验证以下路径。
+
+- **配置。** 过渡版把主题、键盘样式和布局导出为已校验的偏好。新版仅在目标文件不存在时从旧目录导入 `settings.json` 和偏好，原子写入并读回校验。保留源文件，不搬整个 WebView 数据库。覆盖跳过过渡版和回退场景。
+- **macOS。** 保持应用安装位置稳定。临时签名或换标识都可能触发重新授权。用打包应用验证输入监控、实际打字音效和权限恢复。不要复制系统授权记录。
+- **登录启动。** 插件按产品名登记 Mac LaunchAgent 和 Windows Run 值。检查旧路径和启用状态。仅为原先已开启的用户修复指向旧副本的路径，不增加第二个启动项。
+- **Windows。** 保持 NSIS 产品名、主程序名和安装范围。当前 Tauri CLI 2.13.1 的 NSIS 模板从 `Uninstall\BoardBeat` 的 `UninstallString` 恢复安装位置。发布者变化会切换厂商注册表子键，可能重置安装器语言。保留旧子键供回退使用。验证默认目录和自选目录的覆盖安装、快捷方式、唯一卸载项及卸载后保留数据。
+- **跨版本。** 0.3.1 用户需手动覆盖安装首个带更新器的版本。再验证应用内升级。不要同时改变更新公钥和应用标识。覆盖重复启动、旧副本仍在运行和升级重启，确认只有一个托盘、一个键盘监听和一份音效。当前应用没有跨副本单实例保护。
+
 ## 音色包
 
 `scripts/import-keyslam-pack.py` 可以把 Keyslam 格式的音色包转成本项目的格式。MX Blue 就是这样来的。

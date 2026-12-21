@@ -2,21 +2,25 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 
 export type ThemePreference = "system" | "light" | "dark";
 
-const STORAGE_KEY = "keysound.theme";
+const STORAGE_KEY = "boardbeat.theme";
+const LEGACY_KEY = "keysound.theme";
 const listeners = new Set<() => void>();
 
 export function isThemePreference(value: string): value is ThemePreference {
   return value === "system" || value === "light" || value === "dark";
 }
 
-export function readThemePreference(): ThemePreference {
+function storedTheme(key: string) {
   try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored && isThemePreference(stored)) return stored;
+    const stored = localStorage.getItem(key);
+    return stored && isThemePreference(stored) ? stored : null;
   } catch {
-    return "system";
+    return null;
   }
-  return "system";
+}
+
+export function readThemePreference(): ThemePreference {
+  return storedTheme(STORAGE_KEY) ?? storedTheme(LEGACY_KEY) ?? "system";
 }
 
 function prefersDark() {
@@ -57,7 +61,9 @@ export function subscribeThemePreference(listener: () => void) {
 }
 
 export function startTheme() {
-  applyTheme();
+  const legacy = storedTheme(STORAGE_KEY) === null && storedTheme(LEGACY_KEY);
+  if (legacy) setThemePreference(legacy);
+  else applyTheme();
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
     if (readThemePreference() === "system") applyTheme("system");
   });

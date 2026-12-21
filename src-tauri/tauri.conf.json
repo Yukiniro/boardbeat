@@ -46,6 +46,7 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "BoardBeat",
     "targets": ["app", "dmg", "nsis"],
     "category": "Utility",
     "shortDescription": "Mechanical keyboard sounds while you type",

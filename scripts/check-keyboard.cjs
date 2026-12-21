@@ -249,6 +249,7 @@ async function check(browser, platform, width, height) {
   await page.locator("html.dark").waitFor();
   await theme.selectOption("system");
   await page.locator("html:not(.dark)").waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem("boardbeat.theme")), "system");
   await language("语言").selectOption("en");
   await dialog.getByRole("heading", { name: "Settings" }).waitFor();
   await kb.press("Escape");
@@ -279,8 +280,23 @@ async function check(browser, platform, width, height) {
   assert.equal(await page.evaluate(() => document.documentElement.lang), "zh-CN");
   await page.evaluate(() => localStorage.setItem("keyboard-design", "ocean"));
   await page.evaluate(() => localStorage.setItem("keyboard-layout", "invalid"));
+  if (width === 1024) {
+    await page.evaluate(() => {
+      localStorage.removeItem("boardbeat.theme");
+      localStorage.setItem("keysound.theme", "dark");
+    });
+  }
   await page.reload();
   await board.waitFor();
+  if (width === 1024) {
+    assert.equal(await page.evaluate(() => localStorage.getItem("boardbeat.theme")), "dark");
+    await page.locator("html.dark").waitFor();
+    await page.evaluate(() => localStorage.setItem("boardbeat.theme", "system"));
+    await page.reload();
+    await board.waitFor();
+    await page.locator("html:not(.dark)").waitFor();
+    assert.equal(await page.evaluate(() => localStorage.getItem("keysound.theme")), "dark");
+  }
   assert.equal(await caps.count(), standard);
   await page.evaluate(() => document.fonts.ready);
   assert.equal(await board.getAttribute("data-design"), "classic");
