@@ -64,9 +64,14 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: |
-          [[ "$GITHUB_REPOSITORY" == "Yukiniro/boardbeat" && "$GITHUB_REF_PROTECTED" == "true" ]]
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          [[ "$GITHUB_REF_NAME" == "v$(node -p "require('./package.json').version")" ]]
+          if [[ "$GITHUB_REPOSITORY" != "Yukiniro/boardbeat" || "$GITHUB_REF_PROTECTED" != "true" ]]; then
+            echo "::error::Signing requires a protected BoardBeat tag"
+            exit 1
+          fi
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "$GITHUB_REF_NAME" != "v$(node -p "require('./package.json').version")" ]]; then
+            echo "::error::Tag does not match the BoardBeat version"
+            exit 1
+          fi
 
       - name: build signed updater artifacts
         if: startsWith(github.ref, 'refs/tags/v')
