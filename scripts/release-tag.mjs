@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const syncScript = fileURLToPath(new URL("./sync-app-version.mjs", import.meta.url));
@@ -79,6 +79,12 @@ function releaseIsCurrent(tag, version) {
   return changelog.stdout.split("\n").includes(`## ${version}`);
 }
 
+function noteReleasedTag(tag) {
+  const output = process.env.GITHUB_OUTPUT;
+  if (!output) return;
+  appendFileSync(output, `tag=${tag}\n`);
+}
+
 function assertReady(branch) {
   const status = run("git", ["status", "--porcelain"]).stdout.trim();
   if (status.length > 0) {
@@ -108,6 +114,7 @@ function publishTag(tag, version) {
     run("git", ["fetch", "origin", "tag", tag]);
     if (releaseIsCurrent(tag, version)) {
       console.log(`${tag} already releases this version.`);
+      noteReleasedTag(tag);
       return;
     }
     console.error(`${tag} exists and is not a release of ${version} on this history.`);
@@ -127,6 +134,7 @@ function publishTag(tag, version) {
   }
   run("git", ["push", "origin", `refs/tags/${tag}`], { stdio: "inherit" });
   console.log(`released ${tag}`);
+  noteReleasedTag(tag);
 }
 
 const branch = baseBranch();
@@ -174,6 +182,7 @@ if (remoteHead !== head() && !unpushedReleaseCommit(branch, version)) {
     run("git", ["fetch", "origin", "tag", `v${version}`]);
     if (releaseIsCurrent(`v${version}`, version)) {
       console.log(`v${version} already releases this version.`);
+      noteReleasedTag(`v${version}`);
       process.exit(0);
     }
   }
