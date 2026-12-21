@@ -24,6 +24,7 @@ use update::UpdateNotice;
 
 const SOUNDS_RESOURCE: &str = "sounds";
 const PACK_MENU_PREFIX: &str = "pack:";
+const VOLUME_MENU_PREFIX: &str = "volume:";
 const UPDATE_MENU_ID: &str = "update";
 const LATEST_RELEASE_API: &str = "https://api.github.com/repos/Yukiniro/boardbeat/releases/latest";
 const UPDATE_CHECK_TIMEOUT: Duration = Duration::from_secs(8);
@@ -49,6 +50,8 @@ struct Tray {
     icon: TrayIcon<Wry>,
     menu: Menu<Wry>,
     pause: MenuItem<Wry>,
+    volume_menu: Submenu<Wry>,
+    volume_items: Vec<CheckMenuItem<Wry>>,
     pack_menu: Submenu<Wry>,
     pack_items: Vec<CheckMenuItem<Wry>>,
     open: MenuItem<Wry>,
@@ -120,6 +123,8 @@ impl AppState {
         let tray = &self.tray;
         let _ = tray.icon.set_tooltip(Some(&text.tray_tooltip));
         let _ = tray.pause.set_text(pause_label(locale, paused));
+        let volume = self.settings.lock().unwrap().volume;
+        self.show_volume(volume);
         let _ = tray.pack_menu.set_text(&text.tone);
         for item in &tray.pack_items {
             let menu_id = item.id();
@@ -169,6 +174,22 @@ impl AppState {
         for item in &self.tray.pack_items {
             let _ = item.set_checked(item.id().as_ref() == pack_menu_id(&pack.info.id));
         }
+    }
+
+    fn show_volume(&self, volume: f32) {
+        let percent = (volume * 100.0).round() as u8;
+        let label = format!("{}  {percent}%", messages(self.locale()).volume);
+        let _ = self.tray.volume_menu.set_text(label);
+        for item in &self.tray.volume_items {
+            let _ = item.set_checked(volume_percent(item.id().as_ref()) == Some(percent));
+        }
+    }
+
+    fn set_volume(&self, volume: f32) {
+        let volume = clamp_volume(volume);
+        self.update_settings(|s| s.volume = volume);
+        self.engine.send(Command::SetVolume(volume));
+        self.show_volume(volume);
     }
 
     fn set_paused(&self, paused: bool) {
@@ -256,6 +277,10 @@ fn pack_label(locale: Locale, pack: &PackInfo) -> String {
     }
 }
 
+fn volume_percent(id: &str) -> Option<u8> {
+    id.strip_prefix(VOLUME_MENU_PREFIX)?.parse().ok().filter(|&n| n <= 100)
+}
+
 fn pack_menu_id(pack: &str) -> String {
     format!("{PACK_MENU_PREFIX}{pack}")
 }
@@ -302,9 +327,7 @@ fn get_status(state: State<'_, AppState>) -> Status {
 
 #[tauri::command]
 fn set_volume(state: State<'_, AppState>, volume: f32) -> Status {
-    let volume = clamp_volume(volume);
-    state.update_settings(|s| s.volume = volume);
-    state.engine.send(Command::SetVolume(volume));
+    state.set_volume(volume);
     state.status()
 }
 
@@ -453,12 +476,22 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         pack_items.iter().map(|i| i as &dyn tauri::menu::IsMenuItem<Wry>).collect();
     let pack_menu = Submenu::with_items(app, "", true, &pack_refs)?;
 
+    let volume_menu = Submenu::new(app, "", true)?;
+    let mut volume_items = Vec::new();
+    for percent in (0..=100).step_by(10) {
+        let item = CheckMenuItem::with_id(
+            app, format!("{VOLUME_MENU_PREFIX}{percent}"), format!("{percent}%"), true, false, None::<&str>,
+        )?;
+        volume_menu.append(&item)?;
+        volume_items.push(item);
+    }
+
     let pause_item = MenuItem::with_id(app, "pause", "", true, None::<&str>)?;
     let open_item = MenuItem::with_id(app, "open", "", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", "", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
-        &[&pause_item, &pack_menu, &open_item, &PredefinedMenuItem::separator(app)?, &quit_item],
+        &[&pause_item, &volume_menu, &pack_menu, &open_item, &PredefinedMenuItem::separator(app)?, &quit_item],
     )?;
     let mut tray = TrayIconBuilder::with_id("boardbeat")
         .menu(&menu)
@@ -486,7 +519,9 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             }
             "quit" => app.exit(0),
             id => {
-                if let Some(pack) = id.strip_prefix(PACK_MENU_PREFIX) {
+                if let Some(percent) = volume_percent(id) {
+                    app.state::<AppState>().set_volume(f32::from(percent) / 100.0);
+                } else if let Some(pack) = id.strip_prefix(PACK_MENU_PREFIX) {
                     app.state::<AppState>().set_pack(pack);
                 }
             }
@@ -512,7 +547,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         input: Mutex::new(Input { service: None, status: InputStatus::NeedsPermission }),
         autostart: Mutex::new(app.autolaunch().is_enabled().unwrap_or(false)),
         update: Mutex::new(None),
-        tray: Tray { icon: tray, menu, pause: pause_item, pack_menu, pack_items, open: open_item, quit: quit_item },
+        tray: Tray {
+            icon: tray, menu, pause: pause_item, volume_menu, volume_items, pack_menu, pack_items,
+            open: open_item, quit: quit_item,
+        },
     });
     if let Some(island) = app.get_webview_window("island") {
         let _ = island.set_ignore_cursor_events(true);
@@ -626,6 +664,16 @@ mod tests {
             author: String::new(),
             license: String::new(),
             source: None,
+        }
+    }
+
+    #[test]
+    fn tray_volume_accepts_only_percentages() {
+        for n in (0..=100).step_by(10) {
+            assert_eq!(volume_percent(&format!("volume:{n}")), Some(n));
+        }
+        for id in ["volume:101", "volume:-1", "volume:", "pack:50", "pause"] {
+            assert_eq!(volume_percent(id), None);
         }
     }
 
