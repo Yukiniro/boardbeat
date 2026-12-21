@@ -2,6 +2,7 @@ mod engine;
 mod i18n;
 #[cfg(target_os = "macos")]
 mod macos_menu;
+mod microphone;
 mod settings;
 mod update;
 
@@ -78,6 +79,8 @@ struct Status {
     input: InputStatus,
     audio: AudioStatus,
     paused: bool,
+    pause_on_mic: bool,
+    mic_active: Option<bool>,
     island: bool,
     volume: f32,
     autostart: bool,
@@ -99,6 +102,8 @@ impl AppState {
             input: self.input.lock().unwrap().status.clone(),
             audio: engine.audio,
             paused: settings.paused,
+            pause_on_mic: settings.pause_on_mic,
+            mic_active: engine.mic_active,
             island: settings.island,
             volume: settings.volume,
             autostart: *self.autostart.lock().unwrap(),
@@ -338,6 +343,13 @@ fn set_paused(state: State<'_, AppState>, paused: bool) -> Status {
 }
 
 #[tauri::command]
+fn set_pause_on_mic(state: State<'_, AppState>, enabled: bool) -> Status {
+    state.update_settings(|s| s.pause_on_mic = enabled);
+    state.engine.pause_on_mic(enabled);
+    state.status()
+}
+
+#[tauri::command]
 fn set_island(app: AppHandle, state: State<'_, AppState>, island: bool) -> Status {
     state.update_settings(|s| s.island = island);
     if !island && let Some(window) = app.get_webview_window("island") {
@@ -467,7 +479,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("Could not restore window size: {error}");
     }
     let pack = packs.iter().find(|p| p.info.id == settings.pack).unwrap_or(&packs[0]);
-    let engine = engine::spawn(Arc::clone(pack), settings.volume, settings.paused);
+    let engine = engine::spawn(Arc::clone(pack), settings.volume, settings.paused, settings.pause_on_mic);
     let pack_items = packs
         .iter()
         .map(|p| CheckMenuItem::with_id(app, pack_menu_id(&p.info.id), "", true, p.info.id == pack.info.id, None::<&str>))
@@ -631,6 +643,7 @@ pub fn run() {
             get_status,
             set_volume,
             set_paused,
+            set_pause_on_mic,
             set_island,
             arm_island,
             set_autostart,

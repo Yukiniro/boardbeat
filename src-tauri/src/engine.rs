@@ -54,6 +54,7 @@ pub enum AudioStatus {
 #[serde(rename_all = "camelCase")]
 pub struct EngineStatus {
     pub audio: AudioStatus,
+    pub mic_active: Option<bool>,
     pub stats: TrackerStats,
     pub voices_played: u64,
 }
@@ -62,11 +63,18 @@ pub struct EngineStatus {
 pub struct EngineHandle {
     tx: Sender<Command>,
     status: Arc<Mutex<EngineStatus>>,
+    monitor: Sender<bool>,
 }
 
 impl EngineHandle {
     pub fn send(&self, command: Command) {
         let _ = self.tx.send(command);
+    }
+
+    pub fn pause_on_mic(&self, enabled: bool) {
+        let mut status = self.status.lock().unwrap();
+        status.mic_active = (!enabled).then_some(false);
+        let _ = self.monitor.send(enabled);
     }
 
     pub fn sender(&self) -> Sender<Command> {
@@ -78,19 +86,47 @@ impl EngineHandle {
     }
 }
 
-pub fn spawn(pack: Arc<Soundpack>, volume: f32, paused: bool) -> EngineHandle {
+fn monitor_mic(rx: Receiver<bool>, mut enabled: bool, status: Arc<Mutex<EngineStatus>>) {
+    loop {
+        if !enabled {
+            let Ok(on) = rx.recv() else { return };
+            enabled = on;
+            continue;
+        }
+        let active = crate::microphone::active();
+        {
+            let mut status = status.lock().unwrap();
+            if let Ok(on) = rx.try_recv() {
+                enabled = on;
+                continue;
+            }
+            status.mic_active = active;
+        }
+        match rx.recv_timeout(Duration::from_secs(1)) {
+            Ok(on) => enabled = on,
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+    }
+}
+
+pub fn spawn(pack: Arc<Soundpack>, volume: f32, paused: bool, pause_on_mic: bool) -> EngineHandle {
     let (tx, rx) = mpsc::channel();
     let status = Arc::new(Mutex::new(EngineStatus {
         audio: AudioStatus::Starting,
+        mic_active: (!pause_on_mic).then_some(false),
         stats: TrackerStats::default(),
         voices_played: 0,
     }));
+    let (monitor, changes) = mpsc::channel();
+    let mic_status = Arc::clone(&status);
+    std::thread::spawn(move || monitor_mic(changes, pause_on_mic, mic_status));
     let thread_status = Arc::clone(&status);
     std::thread::Builder::new()
         .name("boardbeat-audio".into())
         .spawn(move || Engine::new(pack, volume, paused, thread_status).run(rx))
         .expect("spawn audio thread");
-    EngineHandle { tx, status }
+    EngineHandle { tx, status, monitor }
 }
 
 struct Output {
@@ -151,11 +187,15 @@ impl Engine {
         }
     }
 
+    fn can_play(&self, preview: bool) -> bool {
+        (preview || !self.paused) && self.status.lock().unwrap().mic_active == Some(false)
+    }
+
     fn handle(&mut self, command: Command) {
         match command {
             Command::Input(event) => {
                 if let Some(strike) = self.tracker.apply(event)
-                    && !self.paused
+                    && self.can_play(false)
                 {
                     self.play(strike, Duration::ZERO);
                 }
@@ -163,6 +203,7 @@ impl Engine {
             Command::SetVolume(volume) => self.volume = volume,
             Command::SetPaused(paused) => self.paused = paused,
             Command::SetPack(pack) => self.pack = pack,
+            Command::Preview(..) if !self.can_play(true) => {}
             Command::Preview(key, edge) => match edge {
                 PreviewEdge::Down => self.play(Strike::Down(key), Duration::ZERO),
                 PreviewEdge::Up => self.play(Strike::Up(key), Duration::ZERO),
@@ -271,8 +312,29 @@ fn open_output(device: Device, failed: Arc<AtomicBool>) -> Result<(MixerDeviceSi
 
 #[cfg(test)]
 mod tests {
-    use super::{PhysicalKey, PreviewEdge};
+    use super::*;
     use serde_json::from_str;
+
+    #[test]
+    fn microphone_blocks_preview_and_typing_without_overwriting_manual_pause() {
+        let pack = Soundpack::load_dir(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sounds/mx-blue")).unwrap();
+        let status = Arc::new(Mutex::new(EngineStatus {
+            audio: AudioStatus::Starting, mic_active: Some(false), stats: TrackerStats::default(), voices_played: 0,
+        }));
+        let mut engine = Engine::new(Arc::new(pack), 0.6, false, Arc::clone(&status));
+        assert!(engine.can_play(false));
+        for active in [Some(true), None] {
+            status.lock().unwrap().mic_active = active;
+            assert!(!engine.can_play(false));
+            assert!(!engine.can_play(true));
+        }
+        engine.handle(Command::SetPaused(true));
+        status.lock().unwrap().mic_active = Some(false);
+        assert!(!engine.can_play(false));
+        assert!(engine.can_play(true));
+        engine.handle(Command::SetPaused(false));
+        assert!(engine.can_play(false));
+    }
 
     #[test]
     fn preview_accepts_physical_key_codes_and_lowercase_edges() {

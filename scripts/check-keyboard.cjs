@@ -20,6 +20,8 @@ async function check(browser, platform, width, height) {
         packs,
         pack: packs[0],
         paused: false,
+        pauseOnMic: false,
+        micActive: false,
         volume: 0.6,
         autostart: false,
         input: { state: "running" },
@@ -30,6 +32,9 @@ async function check(browser, platform, width, height) {
       window.previews = [];
       window.selectFromTray = (id) => {
         status.pack = packs.find((p) => p.id === id);
+      };
+      window.setMicActive = (active) => {
+        status.micActive = active;
       };
       window.setAudioState = (state) => {
         status.audio = { state };
@@ -49,6 +54,7 @@ async function check(browser, platform, width, height) {
           }
           if (cmd === "set_pack") status.pack = packs.find((p) => p.id === args.id);
           if (cmd === "set_autostart") status.autostart = args.enabled;
+          if (cmd === "set_pause_on_mic") status.pauseOnMic = args.enabled;
           if (cmd === "set_volume") status.volume = args.volume;
           if (cmd === "set_paused") status.paused = args.paused;
           if (cmd === "set_locale") {
@@ -168,6 +174,13 @@ async function check(browser, platform, width, height) {
     ),
   );
 
+  const play = page.getByRole("button", { name: "播放试听" });
+  await play.click();
+  await board.locator("[data-audition]").first().waitFor({ state: "attached" });
+  await page.getByRole("button", { name: "停止试听" }).click();
+  await play.waitFor();
+  assert.equal(await board.locator("[data-audition]").count(), 0);
+  assert.deepEqual((await calls())[0], { key: "KeyH", edge: "down" });
   const kb = page.keyboard;
   const designs = page.getByRole("button", { name: /键盘外观/ });
   const menu = page.getByRole("menu");
@@ -267,6 +280,9 @@ async function check(browser, platform, width, height) {
   await tone.getByRole("radio", { name: "屈曲弹簧" }).click();
   const preferences = page.getByRole("button", { name: "通用设置" });
   await preferences.click();
+  const mic = dialog.getByRole("switch", { name: "麦克风使用时暂停音效" });
+  await mic.click();
+  assert(await mic.isChecked());
   const login = dialog.getByRole("switch", { name: "开机自动启动" });
   await login.click();
   assert(await login.isChecked());
@@ -454,7 +470,7 @@ async function check(browser, platform, width, height) {
   );
   await kb.up("Space");
   assert.deepEqual(await calls(), []);
-  await tone.getByRole("radio", { name: "MX Red" }).click();
+  await tone.getByRole("radio", { name: "红轴" }).click();
   await slider.press("ArrowLeft");
   await page.getByText("59%", { exact: true }).waitFor();
   await sound.click();
@@ -495,8 +511,31 @@ async function check(browser, platform, width, height) {
     await page.getByRole("button", { name: /找不到可用的音频输出/ }).click();
     await dialog.getByRole("alert").waitFor();
     await kb.press("Escape");
-    assert(await tone.getByRole("radio", { name: "HHKB Topre" }).isChecked());
+    assert(await tone.getByRole("radio", { name: "静电容" }).isChecked());
     assert.deepEqual(await calls(), []);
+  }
+  if (width === 1024) {
+    await preferences.click();
+    await mic.click();
+    assert(await mic.isChecked());
+    await kb.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await sound.click();
+    await play.click();
+    await page.evaluate(() => window.setMicActive(true));
+    await page.getByText("麦克风使用中，音效已暂停").waitFor();
+    assert(await play.isDisabled());
+    assert.equal(await board.locator("[data-audition]").count(), 0);
+    await calls();
+    await key("KeyL").click();
+    await page.getByRole("button", { name: "试听当前音色" }).click();
+    assert.deepEqual(await calls(), []);
+    await page.evaluate(() => window.setMicActive(null));
+    await page.getByText("无法检测麦克风，音效已暂停").waitFor();
+    await page.evaluate(() => window.setMicActive(false));
+    await page.getByText("仍可点击键帽试听").waitFor();
+    assert(!(await sound.isChecked()));
+    assert(await play.isEnabled());
   }
   await page.close();
   console.log(`${platform} ${width}x${height} OK`);

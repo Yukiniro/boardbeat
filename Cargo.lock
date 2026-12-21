@@ -211,6 +211,7 @@ version = "0.3.0"
 dependencies = [
  "boardbeat-core",
  "boardbeat-input",
+ "objc2-core-audio",
  "objc2-foundation",
  "reqwest",
  "rodio",
@@ -219,6 +220,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-autostart",
+ "windows",
  "windows-sys 0.61.2",
 ]
 

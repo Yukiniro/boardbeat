@@ -32,6 +32,7 @@
   --shadow: 0 1px 2px #0009;
 }
 
+.keyboard-audition,
 .keyboard-style {
   display: flex;
   align-items: center;
@@ -52,6 +53,17 @@
 }
 .keyboard-style[data-state="open"] svg {
   transform: rotate(180deg);
+}
+.keyboard-audition {
+  gap: 6px;
+  white-space: nowrap;
+}
+.keyboard-audition:hover:not(:disabled),
+.keyboard-audition[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--surface), var(--foreground) 6%);
+}
+.keyboard-audition:disabled {
+  opacity: 0.45;
 }
 .style-sample {
   width: 16px;
@@ -185,7 +197,7 @@
   outline: 2px solid var(--focus);
 }
 
-.keyboard button:is([data-held], [data-pointer], [data-tap]) span {
+.keyboard button:is([data-held], [data-pointer], [data-tap], [data-audition]) span {
   outline: none;
   transform: translateY(var(--travel));
   color: white;
@@ -193,12 +205,18 @@
   transition-duration: 0s;
 }
 
-.keyboard button:is([data-held], [data-pointer], [data-tap]) span::before {
+.keyboard button:is([data-held], [data-pointer], [data-tap], [data-audition]) span::before {
   opacity: 0;
 }
 
-.keyboard button:is([data-held], [data-pointer], [data-tap]) span::after {
+.keyboard button:is([data-held], [data-pointer], [data-tap], [data-audition]) span::after {
   opacity: 1;
+}
+
+@media (width < 840px) {
+  .keyboard-audition:lang(en) span {
+    display: none;
+  }
 }
 
 @media (max-width: 410px) {
@@ -216,7 +234,7 @@
   .keyboard {
     --travel: 0px;
   }
-  .keyboard button:is([data-held], [data-pointer], [data-tap]) span,
+  .keyboard button:is([data-held], [data-pointer], [data-tap], [data-audition]) span,
   .keyboard span {
     transform: none;
     transition: none;
@@ -227,6 +245,9 @@
   .keyboard-style {
     height: 34px;
     padding-inline: 12px;
+  }
+  .keyboard-audition {
+    height: 34px;
   }
   .keyboard[data-layout="68"] {
     --small-legend: clamp(9px, 1.8cqw, 18px);
