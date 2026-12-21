@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
+const { injectTauriMock } = require("./tauri-mock.cjs");
 const packs = [
   "mx-blue",
   "alps-orange",
@@ -13,61 +14,13 @@ const packs = [
 
 async function check(browser, platform, width, height) {
   const page = await browser.newPage({ viewport: { width, height }, colorScheme: "light" });
-  await page.addInitScript(
-    ({ platform, packs }) => {
-      const status = {
-        platform,
-        packs,
-        pack: packs[0],
-        paused: false,
-        volume: 0.6,
-        autostart: false,
-        input: { state: "running" },
-        audio: { state: "ready" },
-        locale: "zh-CN",
-        localePreference: "zh-CN",
-      };
-      window.previews = [];
-      window.selectFromTray = (id) => {
-        status.pack = packs.find((p) => p.id === id);
-      };
-      window.setAudioState = (state) => {
-        status.audio = { state };
-      };
-      window.setInputState = (state) => {
-        status.input = { state };
-      };
-      window.setUpdate = (update) => {
-        status.update = update;
-      };
-      window.__TAURI_INTERNALS__ = {
-        async invoke(cmd, args) {
-          if (cmd === "reveal_running_app") {
-            window.revealed = true;
-            return;
-          }
-          if (cmd === "open_update") {
-            window.openedUpdate = true;
-            return;
-          }
-          if (cmd === "preview") {
-            window.previews.push(args);
-            return;
-          }
-          if (cmd === "set_pack") status.pack = packs.find((p) => p.id === args.id);
-          if (cmd === "set_autostart") status.autostart = args.enabled;
-          if (cmd === "set_volume") status.volume = args.volume;
-          if (cmd === "set_paused") status.paused = args.paused;
-          if (cmd === "set_locale") {
-            status.localePreference = args.preference;
-            status.locale = args.preference === "system" ? "zh-CN" : args.preference;
-          }
-          return structuredClone(status);
-        },
-      };
-    },
-    { platform, packs },
-  );
+  await injectTauriMock(page, {
+    platform,
+    packs,
+    locale: "zh-CN",
+    localePreference: "zh-CN",
+    island: false,
+  });
   await page.goto(process.env.BOARDBEAT_TEST_URL ?? "http://127.0.0.1:5391");
   const board = page.getByRole("toolbar", { name: "键盘试听" });
   const key = (code) => board.getByRole("button", { name: code, exact: true });
@@ -517,11 +470,17 @@ async function check(browser, platform, width, height) {
     await notice.waitFor({ state: "hidden", timeout: 3000 });
   }
   if (height === 760) {
-    await page.evaluate(() => window.setUpdate({ version: "9.9.9", page: "" }));
+    await page.evaluate(() => {
+      window.__boardbeatMock.status.update = { version: "9.9.9", page: "" };
+    });
     await settings("设置").click();
     await dialog.getByRole("heading", { name: "关于" }).waitFor();
     await dialog.getByRole("button", { name: "更新到 9.9.9" }).click();
-    assert(await page.evaluate(() => window.openedUpdate));
+    assert(
+      await page.evaluate(() =>
+        window.__boardbeatMock.calls.some((call) => call.cmd === "open_update"),
+      ),
+    );
     await kb.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     await page.evaluate(() => {

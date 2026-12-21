@@ -103,13 +103,39 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/render-keyboard.py
 
 `src/components/keyboard.tsx` 按物理键码和键宽排列按钮，字符单独绘制。`src/components/keyboard.css` 对 120 × 126 像素的无字键帽做九宫格缩放，长键只拉伸中间区域。改了素材尺寸或倒角之后，一起检查 `border-image` 的切片位置。深色经典款复用浅色款的 Esc 和按下贴图。
 
-### 键盘试听回归
+### 浏览器里的界面检查
 
-先运行 `pnpm run dev`。在安装了 Chrome 的电脑上，另开一个终端运行下面的命令。脚本在浏览器里模拟 Tauri 接口，检查两种平台布局和七种窗口尺寸下的音色切换、设置面板、组合键、连击、失焦、鼠标试听和减少动态效果。实际音频和系统级输入仍要在原生应用里验证。这条命令只为这次检查下载 Playwright，不改 `package.json` 和锁文件。
+原生 Tauri 窗口只在 macOS 和 Windows 上跑。Linux 上用 Vite 开发服务器加浏览器检查设置窗口和桌面组件页面。先运行 `pnpm run dev`。
+
+`pnpm dlx --package playwright node scripts/check-keyboard.cjs` 会把 Playwright 装进 pnpm 的临时目录，但随后启动的 `node` 仍从仓库的 `node_modules` 解析模块，所以 `require("playwright")` 会失败。用仓库里的启动脚本。它在本机还没有 Playwright 时，把包装进 `~/.cache/boardbeat-playwright`，再带着正确的模块路径运行后面的脚本。不改 `package.json` 的依赖，也不改锁文件。
 
 ```bash
-pnpm dlx --package playwright node scripts/check-keyboard.cjs
+pnpm run check:keyboard
 ```
+
+同一条启动脚本也可以跑自己的 Playwright 脚本：
+
+```bash
+pnpm run playwright -- scripts/check-keyboard.cjs
+```
+
+检查脚本用系统里的 Google Chrome（`channel: "chrome"`）。运行检查的机器需要能启动 `google-chrome`。
+
+页面脚本执行前注入 `scripts/tauri-mock.js`。它补上前端用到的 `window.__TAURI_INTERNALS__`：`invoke`、`transformCallback`、`unregisterCallback`、`convertFileSrc`，以及 `metadata.currentWindow` / `metadata.currentWebview`。`invoke` 覆盖 `src/lib/boardbeat.ts` 里的全部命令，以及 `listen` 走的 `plugin:event|*`、主题和桌面组件窗口走的 `plugin:window|*`。Node 一侧用 `scripts/tauri-mock.cjs` 的 `injectTauriMock(page, options)`，会先写入 `window.__BOARDBEAT_TAURI_MOCK__`，再注入这份脚本。`options` 可以改 `platform`、`packs`、`locale`、`island`、`windowLabel` 等。注入后，页面上可以用 `window.__boardbeatMock.emit("key-strike", "KeyA")` 模拟桌面组件收到的按键，用 `window.selectFromTray`、`window.setAudioState`、`window.setInputState` 改模拟状态。
+
+```js
+const { chromium } = require("playwright");
+const { injectTauriMock } = require("./tauri-mock.cjs");
+
+const browser = await chromium.launch({ channel: "chrome" });
+const page = await browser.newPage({ viewport: { width: 1024, height: 448 } });
+await injectTauriMock(page, { platform: "windows" });
+await page.goto("http://127.0.0.1:5391");
+```
+
+桌面组件页面是 `http://127.0.0.1:5391/island.html`。注入时把 `windowLabel` 设成 `"island"`。
+
+`scripts/check-keyboard.cjs` 在浏览器里模拟 Tauri 接口，检查两种平台布局和七种窗口尺寸下的音色切换、设置面板、组合键、连击、失焦、鼠标试听和减少动态效果。实际音频和系统级输入仍要在原生应用里验证。
 
 ## 实机验收清单
 
