@@ -1,5 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
+import { startSurface, syncSurface } from "@/lib/surface";
+
 export type ThemePreference = "system" | "light" | "dark";
 
 const STORAGE_KEY = "boardbeat.theme";
@@ -31,6 +33,7 @@ export function applyTheme(preference: ThemePreference = readThemePreference()) 
   const dark = preference === "dark" || (preference === "system" && prefersDark());
   document.documentElement.classList.toggle("dark", dark);
   document.documentElement.style.colorScheme = dark ? "dark" : "light";
+  syncSurface();
   const tauriInternals = "__TAURI_INTERNALS__";
   const internals = (
     window as unknown as Record<string, { metadata?: { currentWindow?: unknown } } | undefined>
@@ -45,12 +48,16 @@ export function applyTheme(preference: ThemePreference = readThemePreference()) 
   }
 }
 
+function notify() {
+  for (const listener of listeners) listener();
+}
+
 export function setThemePreference(preference: ThemePreference) {
   try {
     localStorage.setItem(STORAGE_KEY, preference);
   } catch {}
   applyTheme(preference);
-  for (const listener of listeners) listener();
+  notify();
 }
 
 export function subscribeThemePreference(listener: () => void) {
@@ -67,4 +74,11 @@ export function startTheme() {
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
     if (readThemePreference() === "system") applyTheme("system");
   });
+  // The settings window and the tray are separate webviews on one origin.
+  window.addEventListener("storage", (e) => {
+    if (e.key !== STORAGE_KEY) return;
+    applyTheme();
+    notify();
+  });
+  startSurface();
 }

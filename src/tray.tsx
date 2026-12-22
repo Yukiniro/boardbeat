@@ -27,6 +27,8 @@ import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
 import { boardbeat, type Status } from "@/lib/boardbeat";
 import { packName, packLine, t } from "@/lib/i18n";
+import { cardsOf, setSurfaceCards, syncSurface } from "@/lib/surface";
+import { applyTheme, startTheme } from "@/lib/theme";
 import { keycap, orderedPacks } from "@/lib/tones";
 import icon from "../src-tauri/icons/128x128.png";
 import { trayPlacement } from "./tray-placement";
@@ -36,8 +38,11 @@ import "./tray.css";
 type Point = { x: number; y: number };
 const win = getCurrentWindow();
 const root = createRoot(document.getElementById("root")!);
+startTheme();
 
 function close() {
+  setSurfaceCards(null);
+  syncSurface();
   root.render(null);
   void win.hide();
 }
@@ -94,6 +99,7 @@ function Tray({ cursor, monitor, initial }: { cursor: Point; monitor: Monitor; i
         await win.setFocus();
         menu.focus({ preventScroll: true });
       }
+      if (!cancelled) syncSurface();
     }
     let height = menu.offsetHeight;
     void place().catch(console.error);
@@ -108,6 +114,15 @@ function Tray({ cursor, monitor, initial }: { cursor: Point; monitor: Monitor; i
       observer.disconnect();
     };
   }, [cursor, expanded, locale, scaleFactor, workArea]);
+
+  useLayoutEffect(() => {
+    setSurfaceCards(() => cardsOf("main.tray-panel, #packs"));
+    window.addEventListener("resize", syncSurface);
+    return () => {
+      setSurfaceCards(null);
+      window.removeEventListener("resize", syncSurface);
+    };
+  }, []);
 
   function run(action: Promise<Status>) {
     setError("");
@@ -297,7 +312,11 @@ function Tray({ cursor, monitor, initial }: { cursor: Point; monitor: Monitor; i
             </label>
           ))}
         </section>
-        {notice && <div role="status">{notice}</div>}
+        {notice && (
+          <div role="status" data-error={error ? "" : undefined}>
+            {notice}
+          </div>
+        )}
         <footer onMouseEnter={leaveTones} onPointerDown={collapse}>
           <div className="tray-settings">
             <button
@@ -333,6 +352,7 @@ function Tray({ cursor, monitor, initial }: { cursor: Point; monitor: Monitor; i
 
 void listen("tray-close", () => root.render(null));
 void listen<Point>("tray-open", async ({ payload: cursor }) => {
+  applyTheme();
   const [monitors, initial] = await Promise.all([availableMonitors(), boardbeat.status()]);
   const monitor =
     monitors.find(

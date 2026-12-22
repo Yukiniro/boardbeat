@@ -236,6 +236,8 @@
     }
 
     if (cmd === "get_status") return snapshot();
+    // Pass `frost: true` to act as if the system material is in place.
+    if (cmd === "set_window_surface") return !args.reduced && (options.frost ?? false);
     if (cmd === "preview") {
       window.previews.push(args);
       return;

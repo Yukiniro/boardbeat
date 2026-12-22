@@ -20,10 +20,10 @@ export function PanelDialog({
     <Dialog.Root>
       <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-slate-950/30 backdrop-blur-xs" />
+        <Dialog.Overlay className="fixed inset-0 bg-(--frost-scrim) backdrop-blur-xs" />
         <Dialog.Content
           aria-describedby={undefined}
-          className="fixed top-1/2 left-1/2 flex max-h-[90svh] w-[calc(100%-2rem)] max-w-sm -translate-1/2 flex-col gap-5 overflow-y-auto rounded-2xl border bg-popover p-5 text-popover-foreground shadow-xl select-none"
+          className="fixed top-1/2 left-1/2 flex max-h-[90svh] w-[calc(100%-2rem)] max-w-sm -translate-1/2 flex-col gap-5 overflow-y-auto frost-raised rounded-2xl border border-(--frost-stroke) p-5 text-popover-foreground shadow-xl select-none"
         >
           <div className="flex items-center justify-between">
             <Dialog.Title className="text-lg font-semibold">{title}</Dialog.Title>

@@ -19,7 +19,11 @@
         "minWidth": 380,
         "minHeight": 448,
         "resizable": true,
-        "visible": false
+        "visible": false,
+        "transparent": true,
+        "backgroundColor": "#00000000",
+        "titleBarStyle": "Transparent",
+        "noRedirectionBitmap": true
       },
       {
         "label": "tray",

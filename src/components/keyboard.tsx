@@ -80,7 +80,7 @@ function KeyboardMenu<Id extends string>({
           align="end"
           sideOffset={5}
           collisionPadding={8}
-          className="z-50 min-w-32 rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg select-none"
+          className="z-50 min-w-32 frost-raised rounded-xl border border-(--frost-stroke) p-1 text-popover-foreground shadow-lg select-none"
           onPointerDownCapture={() => {
             pointer.current = true;
           }}
