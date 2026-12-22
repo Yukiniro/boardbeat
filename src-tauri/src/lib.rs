@@ -387,8 +387,22 @@ fn set_locale(state: State<'_, AppState>, preference: LocalePreference) -> Statu
 }
 
 #[tauri::command]
-fn preview(state: State<'_, AppState>, key: PhysicalKey, edge: PreviewEdge) {
-    state.engine.send(Command::Preview(key, edge));
+fn preview(state: State<'_, AppState>, key: PhysicalKey, edge: PreviewEdge, pack: Option<String>) -> Result<(), String> {
+    let pack = pack.map(|id| {
+        state.packs.iter().find(|p| p.info.id == id).cloned().ok_or_else(|| format!("Unknown sound pack: {id}"))
+    }).transpose()?;
+    state.engine.send(Command::Preview(key, edge, pack));
+    Ok(())
+}
+
+#[tauri::command]
+fn open_settings(app: AppHandle) {
+    show_settings(&app);
+}
+
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    app.exit(0);
 }
 
 #[tauri::command]
@@ -438,6 +452,21 @@ fn open_update(state: State<'_, AppState>) -> Result<(), String> {
 #[tauri::command]
 fn restart_app(app: AppHandle) {
     app.restart();
+}
+
+fn over_tray_icon(app: &AppHandle) -> bool {
+    let Some(icon) = app.tray_by_id("boardbeat") else { return false };
+    let (Ok(Some(rect)), Ok(point)) = (icon.rect(), app.cursor_position()) else { return false };
+    let origin = rect.position.to_physical::<f64>(1.0);
+    let size = rect.size.to_physical::<f64>(1.0);
+    (origin.x..origin.x + size.width).contains(&point.x) && (origin.y..origin.y + size.height).contains(&point.y)
+}
+
+fn dismiss_tray(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("tray") {
+        let _ = window.emit_to("tray", "tray-close", ());
+        let _ = window.hide();
+    }
 }
 
 fn show_settings(app: &AppHandle) {
@@ -507,14 +536,22 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     )?;
     let mut tray = TrayIconBuilder::with_id("boardbeat")
         .menu(&menu)
-        // The menu bar convention is a menu on click; the Windows tray
-        // convention is the window on left click and the menu on right.
-        .show_menu_on_left_click(!cfg!(windows))
+        .show_menu_on_left_click(false)
+        .show_menu_on_right_click(false)
         .on_tray_icon_event(|tray, event| {
-            if cfg!(windows)
-                && let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event
+            let TrayIconEvent::Click { button, button_state: MouseButtonState::Up, position, .. } = event else { return };
+            let app = tray.app_handle();
+            if cfg!(windows) && button == MouseButton::Left {
+                dismiss_tray(app);
+                show_settings(app);
+            } else if matches!(button, MouseButton::Left | MouseButton::Right)
+                && let Some(window) = app.get_webview_window("tray")
             {
-                show_settings(tray.app_handle());
+                if window.is_visible().unwrap_or(false) {
+                    dismiss_tray(app);
+                } else if window.emit_to("tray", "tray-open", position).is_err() {
+                    let _ = tray.show_menu();
+                }
             }
         })
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -616,6 +653,16 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![AUTOSTART_ARG])))
         .setup(setup)
         .on_window_event(|window, event| {
+            if window.label() == "tray" {
+                match event {
+                    WindowEvent::CloseRequested { api, .. } => api.prevent_close(),
+                    // The tray icon takes focus before the click event reaches its toggle handler.
+                    WindowEvent::Focused(false) if !over_tray_icon(window.app_handle()) => {}
+                    _ => return,
+                }
+                dismiss_tray(window.app_handle());
+                return;
+            }
             if window.label() != "main" {
                 return;
             }
@@ -641,6 +688,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_status,
+            open_settings,
+            quit_app,
             set_volume,
             set_paused,
             set_pause_on_mic,

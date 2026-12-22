@@ -18,6 +18,7 @@ export default defineConfig(() => ({
     rollupOptions: {
       input: {
         main: path.resolve(__dirname, "index.html"),
+        tray: path.resolve(__dirname, "tray.html"),
         island: path.resolve(__dirname, "island.html"),
       },
     },

@@ -37,7 +37,7 @@ pub enum Command {
     Input(InputEvent),
     SetVolume(f32),
     SetPaused(bool),
-    Preview(PhysicalKey, PreviewEdge),
+    Preview(PhysicalKey, PreviewEdge, Option<Arc<Soundpack>>),
     SetPack(Arc<Soundpack>),
 }
 
@@ -197,19 +197,19 @@ impl Engine {
                 if let Some(strike) = self.tracker.apply(event)
                     && self.can_play(false)
                 {
-                    self.play(strike, Duration::ZERO);
+                    self.play(strike, Duration::ZERO, None);
                 }
             }
             Command::SetVolume(volume) => self.volume = volume,
             Command::SetPaused(paused) => self.paused = paused,
             Command::SetPack(pack) => self.pack = pack,
             Command::Preview(..) if !self.can_play(true) => {}
-            Command::Preview(key, edge) => match edge {
-                PreviewEdge::Down => self.play(Strike::Down(key), Duration::ZERO),
-                PreviewEdge::Up => self.play(Strike::Up(key), Duration::ZERO),
+            Command::Preview(key, edge, pack) => match edge {
+                PreviewEdge::Down => self.play(Strike::Down(key), Duration::ZERO, pack.as_deref()),
+                PreviewEdge::Up => self.play(Strike::Up(key), Duration::ZERO, pack.as_deref()),
                 PreviewEdge::Tap => {
-                    self.play(Strike::Down(key), Duration::ZERO);
-                    self.play(Strike::Up(key), PREVIEW_RELEASE_DELAY);
+                    self.play(Strike::Down(key), Duration::ZERO, pack.as_deref());
+                    self.play(Strike::Up(key), PREVIEW_RELEASE_DELAY, pack.as_deref());
                 }
             },
         }
@@ -229,14 +229,20 @@ impl Engine {
         self.ensure_output();
     }
 
-    fn play(&mut self, strike: Strike, delay: Duration) {
-        let Some(voice) = self.picker.pick(strike, &self.pack, &self.voice_settings) else { return };
+    fn render_strike(&mut self, strike: Strike, preview: Option<&Soundpack>) -> Option<(u32, Vec<f32>)> {
+        let pack = preview.unwrap_or(&self.pack);
+        let voice = self.picker.pick(strike, pack, &self.voice_settings)?;
         let voice = Voice { gain: voice.gain * self.volume, ..voice };
-        if voice.gain <= 0.0 || !self.ensure_output() {
+        let (rate, mut data) = render(&voice, pack);
+        apply_output_gain(&mut data);
+        Some((rate, data))
+    }
+
+    fn play(&mut self, strike: Strike, delay: Duration, preview: Option<&Soundpack>) {
+        if self.volume <= 0.0 || !self.ensure_output() {
             return;
         }
-        let (rate, mut data) = render(&voice, &self.pack);
-        apply_output_gain(&mut data);
+        let Some((rate, data)) = self.render_strike(strike, preview) else { return };
         let Some(output) = &self.output else { return };
         let source = SamplesBuffer::new(NonZero::new(2).unwrap(), NonZero::new(rate).unwrap(), data);
         if delay.is_zero() {
@@ -315,13 +321,34 @@ mod tests {
     use super::*;
     use serde_json::from_str;
 
-    #[test]
-    fn microphone_blocks_preview_and_typing_without_overwriting_manual_pause() {
-        let pack = Soundpack::load_dir(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sounds/mx-blue")).unwrap();
+    fn test_engine(id: &str) -> Engine {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sounds").join(id);
+        let pack = Soundpack::load_dir(&dir).unwrap();
         let status = Arc::new(Mutex::new(EngineStatus {
             audio: AudioStatus::Starting, mic_active: Some(false), stats: TrackerStats::default(), voices_played: 0,
         }));
-        let mut engine = Engine::new(Arc::new(pack), 0.6, false, Arc::clone(&status));
+        let mut engine = Engine::new(Arc::new(pack), 0.6, false, status);
+        engine.picker = VoicePicker::new(1);
+        engine
+    }
+
+    #[test]
+    fn audition_uses_the_requested_samples_and_keeps_the_active_pack() {
+        let mut blue = test_engine("mx-blue");
+        let mut red = test_engine("mx-red");
+        for strike in [Strike::Down(PhysicalKey::KeyA), Strike::Up(PhysicalKey::KeyA)] {
+            let preview = blue.render_strike(strike, Some(&red.pack)).unwrap();
+            let expected = red.render_strike(strike, None).unwrap();
+            assert!(preview == expected);
+            assert!(preview.1.iter().any(|x| x.abs() > 0.001));
+            assert_eq!(blue.pack.info.id, "mx-blue");
+        }
+    }
+
+    #[test]
+    fn microphone_blocks_preview_and_typing_without_overwriting_manual_pause() {
+        let mut engine = test_engine("mx-blue");
+        let status = Arc::clone(&engine.status);
         assert!(engine.can_play(false));
         for active in [Some(true), None] {
             status.lock().unwrap().mic_active = active;

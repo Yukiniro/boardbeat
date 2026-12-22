@@ -54,6 +54,7 @@ jobs:
           pnpm run test:commits
           pnpm run test:island
           pnpm run test:audition
+          pnpm run test:tray
 
       - uses: dtolnay/rust-toolchain@stable
         with:

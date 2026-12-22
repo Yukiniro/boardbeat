@@ -59,7 +59,10 @@ export const boardbeat = {
   setAutostart: (enabled: boolean) => invoke<Status>("set_autostart", { enabled }),
   setPack: (id: string) => invoke<Status>("set_pack", { id }),
   setLocale: (preference: LocalePreference) => invoke<Status>("set_locale", { preference }),
-  preview: (key: string, edge: "down" | "up" | "tap") => invoke<void>("preview", { key, edge }),
+  preview: (key: string, edge: "down" | "up" | "tap", pack?: string) =>
+    invoke<void>("preview", pack ? { key, edge, pack } : { key, edge }),
+  openSettings: () => invoke<void>("open_settings"),
+  quit: () => invoke<void>("quit_app"),
   requestPermission: () => invoke<Status>("request_input_permission"),
   revealApp: () => invoke<void>("reveal_running_app"),
   openInputSettings: () => invoke<void>("open_input_settings"),

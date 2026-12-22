@@ -313,7 +313,7 @@
     "menu.minimize": "Minimize",
     "menu.zoom": "Zoom",
     "menu.help": "Help",
-    "pauseOnMic": "Pause sounds while the mic is in use",
+    "pauseOnMic": "Pause when the mic is in use",
     "micPaused": "Mic in use · Sound paused",
     "micUnknown": "Mic status unknown · Sound paused"
   }
