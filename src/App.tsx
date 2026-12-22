@@ -19,7 +19,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { boardbeat, type OutputDevice, type Status } from "@/lib/boardbeat";
+import { autoPauseNotice, boardbeat, type OutputDevice, type Status } from "@/lib/boardbeat";
 import { initialLocale, t } from "@/lib/i18n";
 
 const POLL_MS = 1000;
@@ -56,7 +56,7 @@ export default function App() {
   }, [loaded]);
 
   const apply = useCallback((next: Status) => {
-    if (next.paused || (next.pauseOnMic && next.micActive !== false)) dragging.current = false;
+    if (next.paused || autoPauseNotice(next)) dragging.current = false;
     setStatus(next);
     setError(null);
     if (!dragging.current) setVolume(next.volume);
@@ -125,7 +125,7 @@ export default function App() {
 
   const listening = status.input.state === "running";
   const enabled = !status.paused;
-  const micPaused = status.pauseOnMic && status.micActive !== false;
+  const autoPaused = autoPauseNotice(status);
   const shownVolume = volume ?? status.volume;
 
   const issue = status.audio.state === "unavailable" ? "noAudio" : inputIssue[status.input.state];
@@ -133,13 +133,13 @@ export default function App() {
   const selectPack = (id: string) =>
     run(async () => {
       if (id !== status.pack.id) apply(await boardbeat.setPack(id));
-      if (!micPaused) await boardbeat.preview("KeyG", "tap");
+      if (!autoPaused) await boardbeat.preview("KeyG", "tap");
     });
 
   const selectOutput = (device: OutputDevice | null) =>
     run(async () => {
       apply(await boardbeat.setOutputDevice(device));
-      if (!micPaused) await boardbeat.preview("KeyG", "tap");
+      if (!autoPaused) await boardbeat.preview("KeyG", "tap");
     });
 
   return (
@@ -194,7 +194,7 @@ export default function App() {
           onSelect={selectPack}
         />
         <div className="volume-control">
-          {enabled && !micPaused ? (
+          {enabled && !autoPaused ? (
             <>
               {shownVolume > 0 ? <Volume2Icon size={18} /> : <VolumeXIcon size={18} />}
               <Slider
@@ -217,9 +217,7 @@ export default function App() {
             </>
           ) : (
             <span className="mx-auto text-xs text-muted-foreground">
-              {micPaused
-                ? t(locale, status.micActive ? "micPaused" : "micUnknown")
-                : t(locale, shownVolume ? "previewOnly" : "volumeZero")}
+              {t(locale, autoPaused ?? (shownVolume ? "previewOnly" : "volumeZero"))}
             </span>
           )}
         </div>
@@ -228,9 +226,9 @@ export default function App() {
         <Keyboard
           platform={status.platform}
           locale={locale}
-          live={listening && enabled && !micPaused}
+          live={listening && enabled && !autoPaused}
           packId={status.pack.id}
-          previewDisabled={micPaused}
+          previewDisabled={autoPaused !== null}
           onError={setError}
         />
       </section>
@@ -266,13 +264,29 @@ export default function App() {
         </SettingsGroup>
         <SettingsGroup title={t(locale, "settingsSound")}>
           {(status.platform === "macos" || status.platform === "windows") && (
-            <SettingsRow label={t(locale, "pauseOnMic")}>
-              <Switch
-                checked={status.pauseOnMic}
-                onCheckedChange={(on) => run(() => boardbeat.setPauseOnMic(on))}
-                aria-label={t(locale, "pauseOnMic")}
-              />
-            </SettingsRow>
+            <>
+              <SettingsRow label={t(locale, "pauseOnMic")}>
+                <Switch
+                  checked={status.pauseOnMic}
+                  onCheckedChange={(on) => run(() => boardbeat.setPauseOnMic(on))}
+                  aria-label={t(locale, "pauseOnMic")}
+                />
+              </SettingsRow>
+              <SettingsRow
+                label={t(locale, "pauseOnMedia")}
+                hint={status.mediaAvailable ? undefined : t(locale, "mediaUnavailable")}
+              >
+                <Switch
+                  checked={status.pauseOnMedia}
+                  disabled={!status.mediaAvailable}
+                  onCheckedChange={(on) => run(() => boardbeat.setPauseOnMedia(on))}
+                  aria-label={t(locale, "pauseOnMedia")}
+                  aria-description={
+                    status.mediaAvailable ? undefined : t(locale, "mediaUnavailable")
+                  }
+                />
+              </SettingsRow>
+            </>
           )}
           <OutputDeviceSetting
             locale={locale}

@@ -573,6 +573,32 @@ async function check(browser, platform, width, height) {
     await page.getByText("仍可点击键帽试听").waitFor();
     assert(await page.evaluate(() => window.__boardbeatMock.status.paused));
     assert(await play.isEnabled());
+    const media = dialog.getByRole("switch", { name: "其他应用播放时暂停音效" });
+    await settings("设置").click();
+    assert(!(await media.isChecked()));
+    await media.click();
+    assert(await media.isChecked());
+    await kb.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await page.evaluate(() => window.setMediaActive(true));
+    await page.getByText("其他应用正在播放，音效已暂停").waitFor();
+    assert(await play.isDisabled());
+    await calls();
+    await key("KeyL").click();
+    assert.deepEqual(await calls(), []);
+    await page.evaluate(() => window.setMicActive(true));
+    await page.getByText("麦克风使用中，音效已暂停").waitFor();
+    await page.evaluate(() => window.setMicActive(false));
+    await page.getByText("其他应用正在播放，音效已暂停").waitFor();
+    await page.evaluate(() => window.setMediaActive(null));
+    await page.getByText("无法检测播放状态，音效已暂停").waitFor();
+    await settings("设置").click();
+    await media.click();
+    assert(!(await media.isChecked()));
+    await kb.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await page.getByText("仍可点击键帽试听").waitFor();
+    assert(await play.isEnabled());
   }
   await page.close();
   console.log(`${platform} ${width}x${height} OK`);
@@ -626,6 +652,60 @@ async function check(browser, platform, width, height) {
   }
 }
 
+// Older macOS cannot tell BoardBeat's own playback from other apps', so the switch stays off.
+async function checkMediaSwitch(browser) {
+  const url = process.env.BOARDBEAT_TEST_URL ?? "http://127.0.0.1:5391";
+  const unavailable = "这个版本的 macOS 分不出是哪个应用在播放，无法开启";
+  const page = await browser.newPage({
+    viewport: { width: 380, height: 600 },
+    colorScheme: "light",
+  });
+  await injectTauriMock(page, { platform: "macos", mediaAvailable: false });
+  await page.goto(url);
+  await page.getByRole("button", { name: "设置", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const media = dialog.getByRole("switch", { name: "其他应用播放时暂停音效" });
+  const hint = dialog.getByText(unavailable);
+  await hint.waitFor();
+  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  assert((await media.isDisabled()) && !(await media.isChecked()));
+  assert.equal(await media.getAttribute("aria-description"), unavailable);
+  const [sheet, text, toggle] = await Promise.all(
+    [dialog, hint, media].map((locator) => locator.boundingBox()),
+  );
+  assert(text.x + text.width < toggle.x, "the hint wraps beside the switch");
+  assert(toggle.x + toggle.width <= sheet.x + sheet.width);
+  await page.mouse.click(text.x + text.width / 2, text.y + text.height / 2);
+  assert(!(await media.isChecked()));
+  assert(
+    !(await page.evaluate(() =>
+      window.__boardbeatMock.calls.some((call) => call.cmd === "set_pause_on_media"),
+    )),
+  );
+  assert(await dialog.getByRole("switch", { name: "麦克风使用时暂停音效" }).isEnabled());
+  await page.close();
+
+  for (const mediaAvailable of [false, true]) {
+    const tray = await browser.newPage({ viewport: { width: 574, height: 480 } });
+    await injectTauriMock(tray, { platform: "macos", windowLabel: "tray", mediaAvailable });
+    await tray.goto(`${url}/tray.html`);
+    await tray.evaluate(() => window.__boardbeatMock.emit("tray-open", { x: 200, y: 20 }));
+    const toggle = tray.getByRole("switch", { name: "其他应用播放时暂停音效" });
+    await toggle.waitFor();
+    assert.equal(await toggle.isDisabled(), !mediaAvailable);
+    if (mediaAvailable) {
+      await toggle.click();
+      assert(await toggle.isChecked());
+      await tray.evaluate(() => window.setMediaActive(true));
+      await tray.getByRole("status").getByText("其他应用正在播放，音效已暂停").waitFor();
+    } else {
+      assert.equal(await toggle.getAttribute("aria-description"), unavailable);
+    }
+    await tray.close();
+  }
+  console.log("media switch OK");
+}
+
 (async () => {
   const browser = await chromium.launch({ channel: "chrome" });
   try {
@@ -638,6 +718,7 @@ async function check(browser, platform, width, height) {
       await check(browser, platform, 1024, 448);
       await check(browser, platform, 1280, 600);
     }
+    await checkMediaSwitch(browser);
   } finally {
     await browser.close();
   }

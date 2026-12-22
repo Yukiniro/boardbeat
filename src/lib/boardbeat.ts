@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-import type { Locale, LocalePreference } from "@/lib/i18n";
+import type { Locale, LocalePreference, MessageId } from "@/lib/i18n";
 
 export type InputStatus =
   | { state: "running" }
@@ -32,6 +32,10 @@ export type Status = {
   paused: boolean;
   pauseOnMic: boolean;
   micActive: boolean | null;
+  pauseOnMedia: boolean;
+  mediaActive: boolean | null;
+  /** `false` where the system cannot tell other apps' playback from BoardBeat's own. */
+  mediaAvailable: boolean;
   island: boolean;
   volume: number;
   autostart: boolean;
@@ -72,11 +76,23 @@ export type UpdateState =
       version: string | null;
     };
 
+/** The notice for the auto-pause holding sound back, or `null` when none is. Unknown pauses too. */
+export function autoPauseNotice(status: Status): MessageId | null {
+  if (status.pauseOnMic && status.micActive !== false) {
+    return status.micActive ? "micPaused" : "micUnknown";
+  }
+  if (status.pauseOnMedia && status.mediaActive !== false) {
+    return status.mediaActive ? "mediaPaused" : "mediaUnknown";
+  }
+  return null;
+}
+
 export const boardbeat = {
   status: () => invoke<Status>("get_status"),
   setVolume: (volume: number) => invoke<Status>("set_volume", { volume }),
   setPaused: (paused: boolean) => invoke<Status>("set_paused", { paused }),
   setPauseOnMic: (enabled: boolean) => invoke<Status>("set_pause_on_mic", { enabled }),
+  setPauseOnMedia: (enabled: boolean) => invoke<Status>("set_pause_on_media", { enabled }),
   setIsland: (island: boolean) => invoke<Status>("set_island", { island }),
   armIsland: () => invoke<void>("arm_island"),
   setAutostart: (enabled: boolean) => invoke<Status>("set_autostart", { enabled }),

@@ -27,6 +27,27 @@ const REOPEN_AFTER: Duration = Duration::from_secs(3);
 const DEVICE_CHECK_EVERY: Duration = Duration::from_secs(1);
 const NOT_CONNECTED: &str = "output device not connected";
 const PREVIEW_RELEASE_DELAY: Duration = Duration::from_millis(95);
+const AUTO_PAUSE_POLL: Duration = Duration::from_secs(1);
+
+/// Something the engine watches for and pauses during, apart from the user's own pause.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AutoPause {
+    /// Any app records from an input device.
+    Mic,
+    /// Another app plays to an output device.
+    Media,
+}
+
+impl AutoPause {
+    const ALL: [AutoPause; 2] = [AutoPause::Mic, AutoPause::Media];
+
+    fn detect(self) -> Option<bool> {
+        match self {
+            AutoPause::Mic => crate::microphone::active(),
+            AutoPause::Media => crate::media::active(),
+        }
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -59,16 +80,34 @@ pub enum AudioStatus {
 #[serde(rename_all = "camelCase")]
 pub struct EngineStatus {
     pub audio: AudioStatus,
+    /// Each auto-pause reads `Some(false)` while it is off. `None` means unknown, which pauses.
     pub mic_active: Option<bool>,
+    pub media_active: Option<bool>,
     pub stats: TrackerStats,
     pub voices_played: u64,
+}
+
+impl EngineStatus {
+    fn active(&self, source: AutoPause) -> Option<bool> {
+        match source {
+            AutoPause::Mic => self.mic_active,
+            AutoPause::Media => self.media_active,
+        }
+    }
+
+    fn set_active(&mut self, source: AutoPause, active: Option<bool>) {
+        match source {
+            AutoPause::Mic => self.mic_active = active,
+            AutoPause::Media => self.media_active = active,
+        }
+    }
 }
 
 #[derive(Clone)]
 pub struct EngineHandle {
     tx: Sender<Command>,
     status: Arc<Mutex<EngineStatus>>,
-    monitor: Sender<bool>,
+    monitor: Sender<(AutoPause, bool)>,
 }
 
 impl EngineHandle {
@@ -76,10 +115,10 @@ impl EngineHandle {
         let _ = self.tx.send(command);
     }
 
-    pub fn pause_on_mic(&self, enabled: bool) {
+    pub fn auto_pause(&self, source: AutoPause, enabled: bool) {
         let mut status = self.status.lock().unwrap();
-        status.mic_active = (!enabled).then_some(false);
-        let _ = self.monitor.send(enabled);
+        status.set_active(source, (!enabled).then_some(false));
+        let _ = self.monitor.send((source, enabled));
     }
 
     pub fn sender(&self) -> Sender<Command> {
@@ -91,41 +130,67 @@ impl EngineHandle {
     }
 }
 
-fn monitor_mic(rx: Receiver<bool>, mut enabled: bool, status: Arc<Mutex<EngineStatus>>) {
+/// Polls every enabled source. A reading taken before the user turns a source
+/// off is dropped, so it cannot overwrite the idle state the handle just set.
+fn monitor_auto_pause(
+    rx: Receiver<(AutoPause, bool)>,
+    mut enabled: Vec<AutoPause>,
+    status: Arc<Mutex<EngineStatus>>,
+    detect: impl Fn(AutoPause) -> Option<bool>,
+) {
+    fn toggle(enabled: &mut Vec<AutoPause>, (source, on): (AutoPause, bool)) {
+        enabled.retain(|&s| s != source);
+        if on {
+            enabled.push(source);
+        }
+    }
     loop {
-        if !enabled {
-            let Ok(on) = rx.recv() else { return };
-            enabled = on;
+        if enabled.is_empty() {
+            let Ok(change) = rx.recv() else { return };
+            toggle(&mut enabled, change);
             continue;
         }
-        let active = crate::microphone::active();
+        let readings: Vec<_> = enabled.iter().map(|&source| (source, detect(source))).collect();
         {
             let mut status = status.lock().unwrap();
-            if let Ok(on) = rx.try_recv() {
-                enabled = on;
+            if let Ok(change) = rx.try_recv() {
+                toggle(&mut enabled, change);
                 continue;
             }
-            status.mic_active = active;
+            for (source, active) in readings {
+                status.set_active(source, active);
+            }
         }
-        match rx.recv_timeout(Duration::from_secs(1)) {
-            Ok(on) => enabled = on,
+        match rx.recv_timeout(AUTO_PAUSE_POLL) {
+            Ok(change) => toggle(&mut enabled, change),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
     }
 }
 
-pub fn spawn(pack: Arc<Soundpack>, volume: f32, paused: bool, pause_on_mic: bool, output_device: Option<String>) -> EngineHandle {
+pub fn spawn(
+    pack: Arc<Soundpack>,
+    volume: f32,
+    paused: bool,
+    auto_pause: Vec<AutoPause>,
+    output_device: Option<String>,
+) -> EngineHandle {
     let (tx, rx) = mpsc::channel();
-    let status = Arc::new(Mutex::new(EngineStatus {
+    let mut initial = EngineStatus {
         audio: AudioStatus::Starting,
-        mic_active: (!pause_on_mic).then_some(false),
+        mic_active: None,
+        media_active: None,
         stats: TrackerStats::default(),
         voices_played: 0,
-    }));
+    };
+    for source in AutoPause::ALL {
+        initial.set_active(source, (!auto_pause.contains(&source)).then_some(false));
+    }
+    let status = Arc::new(Mutex::new(initial));
     let (monitor, changes) = mpsc::channel();
-    let mic_status = Arc::clone(&status);
-    std::thread::spawn(move || monitor_mic(changes, pause_on_mic, mic_status));
+    let monitor_status = Arc::clone(&status);
+    std::thread::spawn(move || monitor_auto_pause(changes, auto_pause, monitor_status, AutoPause::detect));
     let thread_status = Arc::clone(&status);
     std::thread::Builder::new()
         .name("boardbeat-audio".into())
@@ -221,8 +286,10 @@ impl Engine {
         }
     }
 
+    /// The user's pause holds typing only. Every auto-pause holds previews too.
     fn can_play(&self, preview: bool) -> bool {
-        (preview || !self.paused) && self.status.lock().unwrap().mic_active == Some(false)
+        let status = self.status.lock().unwrap();
+        (preview || !self.paused) && AutoPause::ALL.into_iter().all(|source| status.active(source) == Some(false))
     }
 
     fn handle(&mut self, command: Command) {
@@ -388,15 +455,27 @@ mod tests {
 
     fn test_engine(id: &str, pinned: Option<&str>) -> Engine {
         let pack = Soundpack::load_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../sounds").join(id)).unwrap();
-        let status = Arc::new(Mutex::new(EngineStatus {
-            audio: AudioStatus::Starting,
-            mic_active: Some(false),
-            stats: TrackerStats::default(),
-            voices_played: 0,
-        }));
-        let mut engine = Engine::new(Arc::new(pack), 0.6, false, pinned.map(str::to_owned), status);
+        let mut engine = Engine::new(Arc::new(pack), 0.6, false, pinned.map(str::to_owned), idle_status());
         engine.picker = VoicePicker::new(1);
         engine
+    }
+
+    fn idle_status() -> Arc<Mutex<EngineStatus>> {
+        Arc::new(Mutex::new(EngineStatus {
+            audio: AudioStatus::Starting,
+            mic_active: Some(false),
+            media_active: Some(false),
+            stats: TrackerStats::default(),
+            voices_played: 0,
+        }))
+    }
+
+    fn wait_for(what: &str, ready: impl Fn() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !ready() {
+            assert!(Instant::now() < deadline, "timed out waiting for {what}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 
     fn unavailable(engine: &Engine) -> Option<String> {
@@ -471,6 +550,60 @@ mod tests {
         assert!(engine.can_play(true));
         engine.handle(Command::SetPaused(false));
         assert!(engine.can_play(false));
+    }
+
+    #[test]
+    fn any_auto_pause_that_is_not_idle_holds_preview_and_typing() {
+        let mut engine = engine(None);
+        let status = Arc::clone(&engine.status);
+        for (mic, media) in [(Some(false), Some(true)), (Some(false), None), (Some(true), Some(false)), (None, None)] {
+            {
+                let mut status = status.lock().unwrap();
+                (status.mic_active, status.media_active) = (mic, media);
+            }
+            assert!(!engine.can_play(false), "{mic:?} {media:?}");
+            assert!(!engine.can_play(true), "{mic:?} {media:?}");
+        }
+        engine.handle(Command::SetPaused(true));
+        {
+            let mut status = status.lock().unwrap();
+            (status.mic_active, status.media_active) = (Some(false), Some(false));
+        }
+        assert!(!engine.can_play(false));
+        assert!(engine.can_play(true));
+        engine.handle(Command::SetPaused(false));
+        assert!(engine.can_play(false));
+    }
+
+    #[test]
+    fn the_monitor_polls_enabled_sources_and_a_source_turned_off_is_idle_at_once() {
+        let status = idle_status();
+        let (monitor, changes) = mpsc::channel();
+        let handle = EngineHandle { tx: mpsc::channel().0, status: Arc::clone(&status), monitor };
+        let polled = Arc::new(Mutex::new(Vec::new()));
+        let (log, thread_status) = (Arc::clone(&polled), Arc::clone(&status));
+        std::thread::spawn(move || {
+            monitor_auto_pause(changes, Vec::new(), thread_status, move |source| {
+                log.lock().unwrap().push(source);
+                Some(source == AutoPause::Media)
+            })
+        });
+        let reading = |source| status.lock().unwrap().active(source);
+
+        handle.auto_pause(AutoPause::Media, true);
+        assert_ne!(reading(AutoPause::Media), Some(false), "unknown until the first reading");
+        wait_for("media playing", || reading(AutoPause::Media) == Some(true));
+        assert_eq!(reading(AutoPause::Mic), Some(false));
+        assert!(polled.lock().unwrap().iter().all(|&source| source == AutoPause::Media));
+
+        handle.auto_pause(AutoPause::Mic, true);
+        wait_for("a mic reading", || polled.lock().unwrap().contains(&AutoPause::Mic));
+        handle.auto_pause(AutoPause::Media, false);
+        assert_eq!(reading(AutoPause::Media), Some(false));
+        polled.lock().unwrap().clear();
+        wait_for("two more polls", || polled.lock().unwrap().iter().filter(|&&s| s == AutoPause::Mic).count() >= 2);
+        assert_eq!(reading(AutoPause::Media), Some(false));
+        assert_eq!(reading(AutoPause::Mic), Some(false));
     }
 
     #[test]

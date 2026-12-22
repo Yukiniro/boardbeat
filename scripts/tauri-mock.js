@@ -101,6 +101,9 @@
     paused: options.paused ?? false,
     pauseOnMic: options.pauseOnMic ?? false,
     micActive: false,
+    pauseOnMedia: options.pauseOnMedia ?? false,
+    mediaActive: false,
+    mediaAvailable: options.mediaAvailable ?? true,
     island: options.island ?? true,
     volume: options.volume ?? 0.6,
     autostart: options.autostart ?? false,
@@ -246,6 +249,8 @@
     if (cmd === "set_autostart") status.autostart = args.enabled;
     if (cmd === "set_volume") status.volume = args.volume;
     if (cmd === "set_pause_on_mic") status.pauseOnMic = args.enabled;
+    // Like the backend, a system that cannot tell who plays keeps the switch off.
+    if (cmd === "set_pause_on_media") status.pauseOnMedia = args.enabled && status.mediaAvailable;
     if (cmd === "set_paused") status.paused = args.paused;
     if (cmd === "set_island") status.island = args.island;
     if (cmd === "set_locale") {
@@ -292,6 +297,7 @@
       cmd === "set_autostart" ||
       cmd === "set_volume" ||
       cmd === "set_pause_on_mic" ||
+      cmd === "set_pause_on_media" ||
       cmd === "set_paused" ||
       cmd === "set_island" ||
       cmd === "set_locale" ||
@@ -327,6 +333,9 @@
   };
   window.setMicActive = (active) => {
     status.micActive = active;
+  };
+  window.setMediaActive = (active) => {
+    status.mediaActive = active;
   };
   window.setAudioState = (state) => {
     status.audio =
