@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { Dialog } from "radix-ui";
 
+import { PanelDialog } from "@/components/panel-dialog";
 import { Button } from "@/components/ui/button";
 import { boardbeat, type Status, type UpdateState } from "@/lib/boardbeat";
 import { t, type Locale, type MessageId } from "@/lib/i18n";
@@ -82,37 +84,46 @@ export function AboutUpdate({
       </div>
 
       {update.state === "available" && (
-        <div className="space-y-2">
-          {update.notes.trim() && (
-            <div>
-              <p className="text-xs font-medium text-muted-foreground">
-                {t(locale, "updateNotes")}
-              </p>
-              <p className="mt-1 max-h-28 overflow-y-auto text-xs wrap-anywhere whitespace-pre-wrap">
-                {update.notes}
-              </p>
-            </div>
+        <div className="flex flex-wrap gap-2">
+          {update.canInstall && (
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() => refresh(() => boardbeat.installUpdate(update.version))}
+            >
+              {t(locale, "updateAndRestart")}
+            </Button>
           )}
-          <p className="text-xs text-muted-foreground">
-            {update.canInstall ? t(locale, "updateRestartHint") : t(locale, "updateManualOnly")}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {update.canInstall && (
-              <Button
-                size="sm"
-                disabled={busy}
-                onClick={() => refresh(() => boardbeat.installUpdate(update.version))}
-              >
-                {t(locale, "updateAndRestart")}
-              </Button>
-            )}
-            <Button size="sm" variant="outline" disabled={busy} onClick={onLater}>
-              {t(locale, "updateLater")}
+          {(!update.canInstall || !update.notes.trim()) && (
+            <Button size="sm" variant="outline" disabled={busy} onClick={openPage}>
+              {t(locale, "openReleasePage")}
             </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={openPage}>
-              {t(locale, update.canInstall ? "viewUpdateNotes" : "openReleasePage")}
-            </Button>
-          </div>
+          )}
+          <Button size="sm" variant="outline" disabled={busy} onClick={onLater}>
+            {t(locale, "updateLater")}
+          </Button>
+          {update.notes.trim() && (
+            <PanelDialog
+              key={update.version}
+              locale={locale}
+              title={t(locale, "updateNotes")}
+              trigger={
+                <Button size="sm" variant="ghost" disabled={busy}>
+                  {t(locale, "viewUpdateNotes")}
+                </Button>
+              }
+            >
+              <p className="text-sm wrap-anywhere whitespace-pre-wrap">{update.notes}</p>
+              {update.canInstall && (
+                <p className="text-xs text-muted-foreground">{t(locale, "updateRestartHint")}</p>
+              )}
+              <Dialog.Close asChild>
+                <Button variant="outline" onClick={openPage}>
+                  {t(locale, "openReleasePage")}
+                </Button>
+              </Dialog.Close>
+            </PanelDialog>
+          )}
         </div>
       )}
 
@@ -126,18 +137,31 @@ export function AboutUpdate({
       )}
 
       {update.state === "failed" && (
-        <div className="space-y-2">
-          <p className="text-xs">{t(locale, "updateStillOn").replace("{version}", version)}</p>
-          <div className="flex flex-wrap gap-2">
-            {update.reason !== "restore" && (
-              <Button size="sm" disabled={busy} onClick={check}>
-                {t(locale, "updateRetry")}
-              </Button>
-            )}
-            <Button size="sm" variant="outline" disabled={busy} onClick={openPage}>
-              {t(locale, "openReleasePage")}
+        <div className="flex flex-wrap gap-2">
+          {update.reason !== "restore" && (
+            <Button size="sm" disabled={busy} onClick={check}>
+              {t(locale, "updateRetry")}
             </Button>
-          </div>
+          )}
+          <Button size="sm" variant="outline" disabled={busy} onClick={openPage}>
+            {t(locale, "openReleasePage")}
+          </Button>
+          {update.reason !== "restore" && (
+            <PanelDialog
+              locale={locale}
+              title={t(locale, "updateFailed")}
+              trigger={
+                <Button size="sm" variant="ghost">
+                  {t(locale, "details")}
+                </Button>
+              }
+            >
+              <p className="text-sm">{t(locale, failedCopy[update.reason])}</p>
+              <p className="text-xs text-muted-foreground">
+                {t(locale, "updateStillOn").replace("{version}", version)}
+              </p>
+            </PanelDialog>
+          )}
         </div>
       )}
 
@@ -159,7 +183,10 @@ function statusLine(locale: Locale, update: UpdateState) {
     case "current":
       return t(locale, "upToDate");
     case "available":
-      return t(locale, "updateAvailable").replace("{version}", update.version);
+      return (
+        t(locale, "updateAvailable").replace("{version}", update.version) +
+        (update.canInstall ? "" : " · " + t(locale, "updateManualOnly"))
+      );
     case "downloading":
       return t(locale, "downloadingUpdate");
     case "verifying":
@@ -167,7 +194,7 @@ function statusLine(locale: Locale, update: UpdateState) {
     case "installing":
       return t(locale, "installingUpdate");
     case "failed":
-      return t(locale, failedCopy[update.reason]);
+      return t(locale, update.reason === "restore" ? "updateFailedRestore" : "updateFailed");
   }
 }
 

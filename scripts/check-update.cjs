@@ -78,14 +78,23 @@ async function calls(page, cmd) {
     });
     dialog = await openSettings(available);
     await dialog.getByText("新版本 0.4.0").waitFor();
-    await dialog.getByText("修复按键声音。").waitFor();
-    await dialog.getByText("更新后音效会短暂停止。").waitFor();
+    assert.equal(await dialog.getByText("修复按键声音。").count(), 0);
     await shot(available, "available-zh-380.png");
     await dialog.getByRole("button", { name: "稍后" }).click();
     await dialog.waitFor({ state: "hidden" });
     assert.equal((await calls(available, "install_update")).length, 0);
     dialog = await openSettings(available);
     await dialog.getByRole("button", { name: "查看更新内容" }).click();
+    const details = available.getByRole("dialog", { name: "更新内容" });
+    await details.getByText("修复按键声音。").waitFor();
+    await details.getByText("更新后音效会短暂停止。").waitFor();
+    await details.screenshot({ path: path.join(shotDir, "notes-zh-380.png") });
+    assert.equal((await calls(available, "open_update")).length, 0);
+    assert.equal((await calls(available, "install_update")).length, 0);
+    await available.keyboard.press("Escape");
+    await details.waitFor({ state: "hidden" });
+    await dialog.getByRole("button", { name: "查看更新内容" }).click();
+    await details.getByRole("button", { name: "打开发布页" }).click();
     assert.equal((await calls(available, "open_update")).length, 1);
     await dialog.getByRole("button", { name: "更新并重启" }).click();
     await dialog.getByRole("progressbar", { name: "正在下载更新" }).waitFor();
@@ -133,9 +142,15 @@ async function calls(page, cmd) {
       afterCheck: { state: "available", version: "0.4.1", notes: "新的说明", canInstall: true },
     });
     dialog = await openSettings(failed);
-    await dialog.getByText("下载中断").waitFor();
-    await dialog.getByText("仍在使用 0.3.1").waitFor();
+    await dialog.getByRole("status").getByText("更新失败").waitFor();
+    assert.equal(await dialog.getByText("下载中断").count(), 0);
     await shot(failed, "failed-zh-380.png");
+    await dialog.getByRole("button", { name: "查看详情" }).click();
+    const failure = failed.getByRole("dialog", { name: "更新失败" });
+    await failure.getByText("下载中断").waitFor();
+    await failure.getByText("仍在使用 0.3.1").waitFor();
+    await failed.keyboard.press("Escape");
+    await failure.waitFor({ state: "hidden" });
     await dialog.getByRole("button", { name: "打开发布页" }).click();
     assert.equal((await calls(failed, "open_update")).length, 1);
     await dialog.getByRole("button", { name: "重试" }).click();
@@ -150,10 +165,11 @@ async function calls(page, cmd) {
     await failed.close();
 
     const manual = await openApp(browser, narrow, {
-      update: { state: "available", version: "0.4.0", notes, canInstall: false },
+      update: { state: "available", version: "0.4.0", notes: "  ", canInstall: false },
     });
     dialog = await openSettings(manual);
     await dialog.getByText("此设备需要手动安装。").waitFor();
+    assert.equal(await dialog.getByRole("button", { name: "查看更新内容" }).count(), 0);
     assert.equal(await dialog.getByRole("button", { name: "更新并重启" }).count(), 0);
     await dialog.getByRole("button", { name: "打开发布页" }).click();
     assert.equal((await calls(manual, "open_update")).length, 1);
@@ -203,8 +219,9 @@ async function calls(page, cmd) {
       update: { state: "failed", reason: "signature", version: "0.4.0" },
     });
     dialog = await openSettings(signature);
-    await dialog.getByText("更新校验失败").waitFor();
     await dialog.getByRole("button", { name: "重试" }).waitFor();
+    await dialog.getByRole("button", { name: "查看详情" }).click();
+    await signature.getByRole("dialog", { name: "更新失败" }).getByText("更新校验失败").waitFor();
     await signature.evaluate(() =>
       window.__boardbeatMock.setUpdate({
         state: "failed",
@@ -212,7 +229,11 @@ async function calls(page, cmd) {
         version: "0.4.0",
       }),
     );
-    await dialog.getByText("更新已中断").waitFor();
+    await signature.getByRole("dialog", { name: "更新失败" }).getByText("更新已中断").waitFor();
+    await signature
+      .getByRole("dialog", { name: "更新失败" })
+      .getByRole("button", { name: "关闭" })
+      .click();
     await signature.evaluate(() =>
       window.__boardbeatMock.setUpdate({ state: "failed", reason: "restore", version: "0.4.0" }),
     );

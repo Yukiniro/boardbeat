@@ -512,6 +512,9 @@ async function check(browser, platform, width, height) {
     await dialog.getByRole("heading", { name: "关于" }).waitFor();
     await dialog.getByText("新版本 9.9.9").waitFor();
     await dialog.getByRole("button", { name: "查看更新内容" }).click();
+    const notes = page.getByRole("dialog", { name: "更新内容" });
+    await notes.getByText("修复按键声音。").waitFor();
+    await notes.getByRole("button", { name: "打开发布页" }).click();
     assert(
       await page.evaluate(() =>
         window.__boardbeatMock.calls.some((call) => call.cmd === "open_update"),
