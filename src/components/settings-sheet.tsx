@@ -78,10 +78,13 @@ const row =
 
 export function SettingsRow({
   label,
+  hint,
   onClick,
   children,
 }: {
   label: string;
+  /** A short line under the label, e.g. why the control is unavailable. */
+  hint?: string;
   onClick?: () => void;
   children: ReactNode;
 }) {
@@ -102,7 +105,12 @@ export function SettingsRow({
   }
   return (
     <label className={row}>
-      <span className="shrink-0">{label}</span>
+      <span className={hint ? "min-w-0" : "shrink-0"}>
+        {label}
+        {hint && (
+          <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{hint}</span>
+        )}
+      </span>
       {children}
     </label>
   );

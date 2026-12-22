@@ -21,6 +21,7 @@ pub struct Settings {
     pub volume: f32,
     pub paused: bool,
     pub pause_on_mic: bool,
+    pub pause_on_media: bool,
     pub island: bool,
     pub pack: String,
     pub locale: LocalePreference,
@@ -37,6 +38,7 @@ impl Default for Settings {
             volume: 0.6,
             paused: false,
             pause_on_mic: false,
+            pause_on_media: false,
             island: true,
             pack: DEFAULT_PACK.to_owned(),
             locale: LocalePreference::System,
@@ -109,6 +111,7 @@ mod tests {
         assert_eq!((settings.volume, settings.paused, settings.pack.as_str()), (0.3, true, "mx-red"));
         assert!(settings.island);
         assert!(!settings.pause_on_mic);
+        assert!(!settings.pause_on_media);
         assert_eq!(settings.locale, LocalePreference::System);
         assert_eq!(settings.output_device, None);
         assert_eq!(settings.window_size, None);
@@ -161,8 +164,9 @@ mod tests {
         let dir = temp_dir("window-size");
         let file = SettingsFile::new(&dir);
         let size = Some(LogicalSize::new(1152, 540));
-        file.save(&Settings { window_size: size, pause_on_mic: true, ..Settings::default() }).unwrap();
+        file.save(&Settings { window_size: size, pause_on_mic: true, pause_on_media: true, ..Settings::default() }).unwrap();
         assert!(file.load().pause_on_mic);
+        assert!(file.load().pause_on_media);
         assert_eq!(file.load().window_size, size);
         std::fs::remove_dir_all(&dir).unwrap();
     }

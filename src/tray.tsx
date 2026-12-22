@@ -17,6 +17,7 @@ import {
   CircleStop,
   Keyboard,
   Mic,
+  Music,
   Power,
   Settings,
   Volume2,
@@ -25,7 +26,7 @@ import {
 import { auditionEdges, playAudition } from "@/components/keyboard-audition";
 import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
-import { boardbeat, type Status } from "@/lib/boardbeat";
+import { autoPauseNotice, boardbeat, type Status } from "@/lib/boardbeat";
 import { packName, packLine, t } from "@/lib/i18n";
 import { cardsOf, setSurfaceCards, syncSurface } from "@/lib/surface";
 import { applyTheme, startTheme } from "@/lib/theme";
@@ -77,12 +78,13 @@ function Tray({ cursor, monitor, initial }: { cursor: Point; monitor: Monitor; i
             } as const
           )[update.state],
         );
-  const blocked = status.pauseOnMic && status.micActive !== false;
+  const pausedBy = autoPauseNotice(status);
+  const blocked = pausedBy !== null;
   const percent = Math.round(volume * 100);
   const { workArea, scaleFactor } = monitor;
   const { left } = trayPlacement(cursor, workArea, scaleFactor, 0, expanded);
   const collapseTimer = useRef<number>(undefined);
-  const notice = error || (blocked && t(locale, status.micActive ? "micPaused" : "micUnknown"));
+  const notice = error || (pausedBy && t(locale, pausedBy));
   if (playing && blocked) setPlaying(null);
 
   useLayoutEffect(() => {
@@ -180,9 +182,16 @@ function Tray({ cursor, monitor, initial }: { cursor: Point; monitor: Monitor; i
   }, [collapse, expanded]);
 
   const toggles = [
-    [Mic, "pauseOnMic", status.pauseOnMic, boardbeat.setPauseOnMic],
-    [AppWindow, "desktopIsland", status.island, boardbeat.setIsland],
-    [Power, "launchAtLogin", status.autostart, boardbeat.setAutostart],
+    [Mic, "pauseOnMic", status.pauseOnMic, boardbeat.setPauseOnMic, null],
+    [
+      Music,
+      "pauseOnMedia",
+      status.pauseOnMedia,
+      boardbeat.setPauseOnMedia,
+      status.mediaAvailable ? null : "mediaUnavailable",
+    ],
+    [AppWindow, "desktopIsland", status.island, boardbeat.setIsland, null],
+    [Power, "launchAtLogin", status.autostart, boardbeat.setAutostart, null],
   ] as const;
 
   return (
@@ -304,13 +313,22 @@ function Tray({ cursor, monitor, initial }: { cursor: Point; monitor: Monitor; i
           )}
         </div>
         <section className="tray-options" onMouseEnter={leaveTones} onPointerDown={collapse}>
-          {toggles.map(([Icon, key, value, set]) => (
-            <label key={key} htmlFor={key}>
-              <Icon />
-              {t(locale, key)}
-              <Switch id={key} checked={value} onCheckedChange={(on) => run(set(on))} />
-            </label>
-          ))}
+          {toggles.map(([Icon, key, value, set, unavailable]) => {
+            const why = unavailable ? t(locale, unavailable) : undefined;
+            return (
+              <label key={key} htmlFor={key} title={why}>
+                <Icon />
+                {t(locale, key)}
+                <Switch
+                  id={key}
+                  checked={value}
+                  disabled={!!why}
+                  aria-description={why}
+                  onCheckedChange={(on) => run(set(on))}
+                />
+              </label>
+            );
+          })}
         </section>
         {notice && (
           <div role="status" data-error={error ? "" : undefined}>

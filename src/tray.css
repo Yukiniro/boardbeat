@@ -133,6 +133,10 @@ body {
 .tray-options label {
   height: 35px;
 }
+.tray-options label:has(:disabled) {
+  color: var(--muted-foreground);
+  background: none;
+}
 .tray-panel footer {
   padding: 9px 0 12px;
 }

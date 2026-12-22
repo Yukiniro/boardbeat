@@ -2,9 +2,12 @@ mod engine;
 mod i18n;
 #[cfg(target_os = "macos")]
 mod macos_menu;
+mod media;
 mod microphone;
 mod settings;
 mod surface;
+#[cfg(any(target_os = "macos", windows))]
+mod system_audio;
 mod update;
 
 use std::sync::{Arc, Mutex};
@@ -19,7 +22,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, Tray
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, RunEvent, State, WindowEvent, Wry};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
-use engine::{AudioStatus, Command, EngineHandle, PreviewEdge};
+use engine::{AudioStatus, AutoPause, Command, EngineHandle, PreviewEdge};
 use i18n::{Locale, LocalePreference, messages};
 use settings::{DEFAULT_PACK, OutputDevice, Settings, SettingsFile, clamp_volume};
 use update::UpdateState;
@@ -60,6 +63,8 @@ struct Tray {
 
 struct AppState {
     engine: EngineHandle,
+    /// Whether this system can tell other apps' playback from BoardBeat's own.
+    media_available: bool,
     packs: Vec<Arc<Soundpack>>,
     settings: Mutex<Settings>,
     settings_file: SettingsFile,
@@ -80,6 +85,9 @@ struct Status {
     paused: bool,
     pause_on_mic: bool,
     mic_active: Option<bool>,
+    pause_on_media: bool,
+    media_active: Option<bool>,
+    media_available: bool,
     island: bool,
     volume: f32,
     autostart: bool,
@@ -105,6 +113,9 @@ impl AppState {
             paused: settings.paused,
             pause_on_mic: settings.pause_on_mic,
             mic_active: engine.mic_active,
+            pause_on_media: settings.pause_on_media && self.media_available,
+            media_active: engine.media_active,
+            media_available: self.media_available,
             island: settings.island,
             volume: settings.volume,
             autostart: *self.autostart.lock().unwrap(),
@@ -318,7 +329,15 @@ fn set_paused(state: State<'_, AppState>, paused: bool) -> Status {
 #[tauri::command]
 fn set_pause_on_mic(state: State<'_, AppState>, enabled: bool) -> Status {
     state.update_settings(|s| s.pause_on_mic = enabled);
-    state.engine.pause_on_mic(enabled);
+    state.engine.auto_pause(AutoPause::Mic, enabled);
+    state.status()
+}
+
+#[tauri::command]
+fn set_pause_on_media(state: State<'_, AppState>, enabled: bool) -> Status {
+    let enabled = enabled && state.media_available;
+    state.update_settings(|s| s.pause_on_media = enabled);
+    state.engine.auto_pause(AutoPause::Media, enabled);
     state.status()
 }
 
@@ -500,7 +519,15 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     }
     let pack = packs.iter().find(|p| p.info.id == settings.pack).unwrap_or(&packs[0]);
     let output_device = settings.output_device.as_ref().map(|device| device.id.clone());
-    let engine = engine::spawn(Arc::clone(pack), settings.volume, settings.paused, settings.pause_on_mic, output_device);
+    let media_available = media::available();
+    let auto_pause = [
+        (AutoPause::Mic, settings.pause_on_mic),
+        (AutoPause::Media, settings.pause_on_media && media_available),
+    ]
+    .into_iter()
+    .filter_map(|(source, on)| on.then_some(source))
+    .collect();
+    let engine = engine::spawn(Arc::clone(pack), settings.volume, settings.paused, auto_pause, output_device);
     let pack_items = packs
         .iter()
         .map(|p| CheckMenuItem::with_id(app, pack_menu_id(&p.info.id), "", true, p.info.id == pack.info.id, None::<&str>))
@@ -577,6 +604,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     app.manage(AppState {
         engine,
+        media_available,
         packs: packs.clone(),
         settings: Mutex::new(settings),
         settings_file,
@@ -670,6 +698,7 @@ pub fn run() {
             set_volume,
             set_paused,
             set_pause_on_mic,
+            set_pause_on_media,
             set_island,
             arm_island,
             set_autostart,
