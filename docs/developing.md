@@ -121,7 +121,7 @@ pnpm run playwright -- scripts/check-keyboard.cjs
 
 检查脚本用系统里的 Google Chrome（`channel: "chrome"`）。运行检查的机器需要能启动 `google-chrome`。
 
-页面脚本执行前注入 `scripts/tauri-mock.js`。它补上前端用到的 `window.__TAURI_INTERNALS__`：`invoke`、`transformCallback`、`unregisterCallback`、`convertFileSrc`，以及 `metadata.currentWindow` / `metadata.currentWebview`。`invoke` 覆盖 `src/lib/boardbeat.ts` 里的全部命令，以及 `listen` 走的 `plugin:event|*`、主题和桌面组件窗口走的 `plugin:window|*`。Node 一侧用 `scripts/tauri-mock.cjs` 的 `injectTauriMock(page, options)`，会先写入 `window.__BOARDBEAT_TAURI_MOCK__`，再注入这份脚本。`options` 可以改 `platform`、`packs`、`locale`、`island`、`windowLabel` 等。注入后，页面上可以用 `window.__boardbeatMock.emit("key-strike", "KeyA")` 模拟桌面组件收到的按键，用 `window.selectFromTray`、`window.setAudioState`、`window.setInputState` 改模拟状态。
+页面脚本执行前注入 `scripts/tauri-mock.js`。它补上前端用到的 `window.__TAURI_INTERNALS__`：`invoke`、`transformCallback`、`unregisterCallback`、`convertFileSrc`，以及 `metadata.currentWindow` / `metadata.currentWebview`。`invoke` 覆盖 `src/lib/boardbeat.ts` 里的全部命令，以及 `listen` 走的 `plugin:event|*`、主题和桌面组件窗口走的 `plugin:window|*`。Node 一侧用 `scripts/tauri-mock.cjs` 的 `injectTauriMock(page, options)`，会先写入 `window.__BOARDBEAT_TAURI_MOCK__`，再注入这份脚本。`options` 可以改 `platform`、`packs`、`locale`、`island`、`windowLabel`、`outputDevices`、`outputDevice` 等。注入后，页面上可以用 `window.__boardbeatMock.emit("key-strike", "KeyA")` 模拟桌面组件收到的按键，用 `window.selectFromTray`、`window.setAudioState`、`window.setInputState` 改模拟状态。`window.setOutputDevices(devices)` 模拟插拔输出设备：传入系统此刻提供的设备列表。选定的设备不在列表里时，模拟的音频状态变为不可用。
 
 ```js
 const { chromium } = require("playwright");
@@ -135,7 +135,7 @@ await page.goto("http://127.0.0.1:5391");
 
 桌面组件页面是 `http://127.0.0.1:5391/island.html`。注入时把 `windowLabel` 设成 `"island"`。
 
-`scripts/check-keyboard.cjs` 在浏览器里模拟 Tauri 接口，检查两种平台布局和七种窗口尺寸下的音色切换、设置面板、组合键、连击、失焦、鼠标试听和减少动态效果。实际音频和系统级输入仍要在原生应用里验证。
+`scripts/check-keyboard.cjs` 在浏览器里模拟 Tauri 接口，检查两种平台布局和七种窗口尺寸下的音色切换、设置面板、输出设备的选择与插拔、组合键、连击、失焦、鼠标试听和减少动态效果。实际音频和系统级输入仍要在原生应用里验证。
 
 ## 实机验收清单
 
@@ -150,6 +150,10 @@ await page.goto("http://127.0.0.1:5391");
 - 确认首次按键和连续打字的延迟可以接受。应用请求 256 帧输出缓冲。设备可能拒绝这个大小
 - 连续重叠播放时，声音没有断裂、重复或破音
 - Windows 上，AltGr（也就是右 Alt）只出一声，不会多出一声左 Ctrl。NumLock 打开时，方向键和导航键只出一声
+- 「输出设备」列出的名字和系统声音设置里的一致。选一台非默认设备后，试听和打字都从这台设备出声。改系统默认输出时，声音不跟着换
+- 拔掉选定的设备，几秒内出现「找不到可用的音频输出」，设置里显示「未连接」，声音不会改从其他设备出来。接回后 3 秒左右恢复，不用重启
+- 选定的设备重启应用后仍然生效。改回「跟随系统」后，又会跟随系统默认输出
+- 选定设备后，首次按键和连续打字的延迟和跟随系统时一样
 
 ## 持续集成与发布
 

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { SettingsIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, SettingsIcon, XIcon } from "lucide-react";
 import { Dialog } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
@@ -85,15 +85,48 @@ export function SettingsRow({
         )}
         onClick={onClick}
       >
-        {label}
+        <span className="shrink-0">{label}</span>
         {children}
       </button>
     );
   }
   return (
     <label className={row}>
-      {label}
+      <span className="shrink-0">{label}</span>
       {children}
     </label>
+  );
+}
+
+export function SelectSetting({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <SettingsRow label={label}>
+      <span className="relative flex min-w-0 items-center text-[13px] font-normal text-muted-foreground">
+        <select
+          value={value}
+          aria-label={label}
+          title={options.find((option) => option.value === value)?.label}
+          onChange={(event) => onChange(event.target.value)}
+          className="min-w-0 appearance-none truncate rounded-md py-1 pr-5 pl-2 text-right [text-align-last:right]"
+        >
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <ChevronDownIcon size={14} className="pointer-events-none absolute right-0" />
+      </span>
+    </SettingsRow>
   );
 }

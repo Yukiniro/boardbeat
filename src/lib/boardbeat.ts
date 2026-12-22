@@ -22,6 +22,8 @@ export type PackInfo = {
   source: string | null;
 };
 
+export type OutputDevice = { id: string; name: string };
+
 export type Status = {
   platform: "macos" | "windows" | (string & {});
   input: InputStatus;
@@ -34,6 +36,8 @@ export type Status = {
   packs: PackInfo[];
   locale: Locale;
   localePreference: LocalePreference;
+  /** `null` follows the system default output. */
+  outputDevice: OutputDevice | null;
   update: { version: string; page: string } | null;
   stats: {
     presses: number;
@@ -56,6 +60,8 @@ export const boardbeat = {
   setAutostart: (enabled: boolean) => invoke<Status>("set_autostart", { enabled }),
   setPack: (id: string) => invoke<Status>("set_pack", { id }),
   setLocale: (preference: LocalePreference) => invoke<Status>("set_locale", { preference }),
+  outputDevices: () => invoke<OutputDevice[]>("list_output_devices"),
+  setOutputDevice: (device: OutputDevice | null) => invoke<Status>("set_output_device", { device }),
   preview: (key: string, edge: "down" | "up" | "tap") => invoke<void>("preview", { key, edge }),
   requestPermission: () => invoke<Status>("request_input_permission"),
   revealApp: () => invoke<void>("reveal_running_app"),
