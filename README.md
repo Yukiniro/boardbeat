@@ -123,7 +123,7 @@ CI 的 macOS 包使用临时签名。更新后可能需要重新授权，步骤�
 | 橘轴（Alps Orange） | [Typing on Apple Standard Keyboard (ALPS SKCM Orange)](https://freesound.org/s/680714/) | robni7 |
 | 打字机（Typewriter） | [Typewriter Typing 04](https://freesound.org/s/801121/) | nvmbky |
 
-MX Blue 用的是 [Keyslam 示例包](https://github.com/gumruyanzh/keyslam-packs/tree/main/examples/mx-blue)里已经切好的样本。整段打字录音可以用 `scripts/slice-recording.py` 切成音色包。导入、切片和包格式写在[开发说明](docs/developing.md)。
+MX Blue 用的是 [Keyslam 示例包](https://github.com/gumruyanzh/keyslam-packs/tree/main/examples/mx-blue)里已经切好的样本。整段打字录音可以用 `scripts/slice-recording.py` 切成音色包。音色包导入暂时不支持，待实现。切片和包格式写在[开发说明](docs/developing.md)。
 
 ## 开源协议与致谢
 
