@@ -30,6 +30,8 @@ export type Status = {
   input: InputStatus;
   audio: AudioStatus;
   paused: boolean;
+  pauseOnMic: boolean;
+  micActive: boolean | null;
   island: boolean;
   volume: number;
   autostart: boolean;
@@ -74,6 +76,7 @@ export const boardbeat = {
   status: () => invoke<Status>("get_status"),
   setVolume: (volume: number) => invoke<Status>("set_volume", { volume }),
   setPaused: (paused: boolean) => invoke<Status>("set_paused", { paused }),
+  setPauseOnMic: (enabled: boolean) => invoke<Status>("set_pause_on_mic", { enabled }),
   setIsland: (island: boolean) => invoke<Status>("set_island", { island }),
   armIsland: () => invoke<void>("arm_island"),
   setAutostart: (enabled: boolean) => invoke<Status>("set_autostart", { enabled }),
@@ -81,7 +84,10 @@ export const boardbeat = {
   setLocale: (preference: LocalePreference) => invoke<Status>("set_locale", { preference }),
   outputDevices: () => invoke<OutputDevice[]>("list_output_devices"),
   setOutputDevice: (device: OutputDevice | null) => invoke<Status>("set_output_device", { device }),
-  preview: (key: string, edge: "down" | "up" | "tap") => invoke<void>("preview", { key, edge }),
+  preview: (key: string, edge: "down" | "up" | "tap", pack?: string) =>
+    invoke<void>("preview", pack ? { key, edge, pack } : { key, edge }),
+  openSettings: (updates = false) => invoke<void>("open_settings", { updates }),
+  quit: () => invoke<void>("quit_app"),
   requestPermission: () => invoke<Status>("request_input_permission"),
   revealApp: () => invoke<void>("reveal_running_app"),
   openInputSettings: () => invoke<void>("open_input_settings"),

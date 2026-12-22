@@ -135,6 +135,7 @@ pub struct Messages {
     pub pause: String,
     pub resume: String,
     pub tone: String,
+    pub volume: String,
     pub open_app_settings: String,
     pub update_to: String,
     pub quit: String,

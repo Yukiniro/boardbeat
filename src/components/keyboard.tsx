@@ -1,9 +1,10 @@
-import { memo, useEffect, useRef, useState } from "react";
-import { CheckIcon, ChevronDownIcon } from "lucide-react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { CheckIcon, ChevronDownIcon, PlayIcon, SquareIcon } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { boardbeat } from "@/lib/boardbeat";
 import { t, type Locale, type MessageId } from "@/lib/i18n";
 import { keyboardLayout, type LayoutId } from "./keyboard-layout";
+import { auditionEdges, playAudition } from "./keyboard-audition";
 import "./keyboard.css";
 
 type Option<Id extends string> = { id: Id; name: string; detail?: string };
@@ -123,9 +124,18 @@ type Props = {
   locale: Locale;
   live: boolean;
   onError: (error: string) => void;
+  packId: string;
+  previewDisabled: boolean;
 };
 
-export const Keyboard = memo(function Keyboard({ platform, locale, live, onError }: Props) {
+export const Keyboard = memo(function Keyboard({
+  platform,
+  locale,
+  live,
+  onError,
+  packId,
+  previewDisabled,
+}: Props) {
   const mac = platform === "macos";
   const design = useChoice(
     "keyboard-design",
@@ -146,10 +156,36 @@ export const Keyboard = memo(function Keyboard({ platform, locale, live, onError
     "standard",
     () => onError(t(locale, "layoutSaveFailed")),
   );
+  const [session, setSession] = useState<{ packId: string; layout: LayoutId } | null>(null);
+  const stopAudition = useCallback(() => setSession(null), []);
+  if (
+    session &&
+    (session.packId !== packId || session.layout !== layout.value || previewDisabled)
+  ) {
+    setSession(null);
+  }
+  const playing = session !== null;
   return (
     <>
       <div className="flex items-center justify-between gap-1">
-        <h2 className="text-sm font-medium">{t(locale, "tryKeyboard")}</h2>
+        <div className="flex min-w-0 items-center gap-2">
+          <h2 className="shrink-0 text-sm font-medium">{t(locale, "tryKeyboard")}</h2>
+          <button
+            type="button"
+            className="keyboard-audition"
+            aria-pressed={playing}
+            aria-label={t(locale, playing ? "auditionStop" : "auditionPlay")}
+            title={t(locale, playing ? "auditionStop" : "auditionPlay")}
+            disabled={previewDisabled}
+            onClick={(event) => {
+              if (event.detail) event.currentTarget.blur();
+              setSession(playing ? null : { packId, layout: layout.value });
+            }}
+          >
+            {playing ? <SquareIcon size={13} /> : <PlayIcon size={13} />}
+            <span>{t(locale, playing ? "auditionStop" : "auditionPlay")}</span>
+          </button>
+        </div>
         <div className="flex shrink-0 gap-2">
           <KeyboardMenu label={t(locale, "keyboardLayout")} {...layout} />
           <KeyboardMenu label={t(locale, "keyboardStyle")} {...design} showSample />
@@ -164,6 +200,9 @@ export const Keyboard = memo(function Keyboard({ platform, locale, live, onError
           locale={locale}
           live={live}
           onError={onError}
+          audition={playing && !previewDisabled}
+          previewDisabled={previewDisabled}
+          onAuditionEnd={stopAudition}
         />
       </div>
     </>
@@ -177,10 +216,15 @@ function Keybed({
   locale,
   live,
   onError,
-}: Omit<Props, "platform"> & {
+  audition,
+  previewDisabled,
+  onAuditionEnd,
+}: Omit<Props, "platform" | "packId"> & {
   layout: LayoutId;
   design: string;
   mac: boolean;
+  audition: boolean;
+  onAuditionEnd: () => void;
 }) {
   const board = useRef<HTMLDivElement>(null);
   const geometry = keyboardLayout(layout, mac);
@@ -188,8 +232,10 @@ function Keybed({
     const root = board.current!;
     const caps = Array.from(root.querySelectorAll("button"));
     const keys = new Map(caps.map((cap) => [cap.value, cap]));
-    const preview = (cap: HTMLButtonElement, edge: "down" | "up" | "tap") =>
+    const preview = (cap: HTMLButtonElement, edge: "down" | "up" | "tap") => {
+      if (previewDisabled) return;
       boardbeat.preview(cap.value, edge).catch((error) => onError(String(error)));
+    };
 
     let capsTimer: number;
     let tapTimer: number;
@@ -265,7 +311,37 @@ function Keybed({
       controller.abort();
       clear();
     };
-  }, [mac, onError]);
+  }, [mac, onError, previewDisabled]);
+
+  useEffect(() => {
+    if (!audition) return;
+    const root = board.current!;
+    const stop = playAudition(
+      auditionEdges,
+      ({ key, edge }) => {
+        root
+          .querySelector(`button[value="${key}"]`)
+          ?.toggleAttribute("data-audition", edge === "down");
+        boardbeat.preview(key, edge).catch((error) => {
+          onError(String(error));
+          onAuditionEnd();
+        });
+      },
+      onAuditionEnd,
+    );
+    const controller = new AbortController();
+    const { signal } = controller;
+    window.addEventListener("blur", onAuditionEnd, { signal });
+    window.addEventListener("pagehide", onAuditionEnd, { signal });
+    document.addEventListener("visibilitychange", onAuditionEnd, { signal });
+    return () => {
+      controller.abort();
+      stop();
+      root
+        .querySelectorAll("[data-audition]")
+        .forEach((cap) => cap.removeAttribute("data-audition"));
+    };
+  }, [audition, onAuditionEnd, onError]);
 
   return (
     <div

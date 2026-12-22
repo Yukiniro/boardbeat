@@ -40,7 +40,7 @@ pub enum Command {
     Input(InputEvent),
     SetVolume(f32),
     SetPaused(bool),
-    Preview(PhysicalKey, PreviewEdge),
+    Preview(PhysicalKey, PreviewEdge, Option<Arc<Soundpack>>),
     SetPack(Arc<Soundpack>),
     /// A device id from [`output_devices`], or `None` to follow the system default.
     SetOutputDevice(Option<String>),
@@ -59,6 +59,7 @@ pub enum AudioStatus {
 #[serde(rename_all = "camelCase")]
 pub struct EngineStatus {
     pub audio: AudioStatus,
+    pub mic_active: Option<bool>,
     pub stats: TrackerStats,
     pub voices_played: u64,
 }
@@ -67,11 +68,18 @@ pub struct EngineStatus {
 pub struct EngineHandle {
     tx: Sender<Command>,
     status: Arc<Mutex<EngineStatus>>,
+    monitor: Sender<bool>,
 }
 
 impl EngineHandle {
     pub fn send(&self, command: Command) {
         let _ = self.tx.send(command);
+    }
+
+    pub fn pause_on_mic(&self, enabled: bool) {
+        let mut status = self.status.lock().unwrap();
+        status.mic_active = (!enabled).then_some(false);
+        let _ = self.monitor.send(enabled);
     }
 
     pub fn sender(&self) -> Sender<Command> {
@@ -83,19 +91,47 @@ impl EngineHandle {
     }
 }
 
-pub fn spawn(pack: Arc<Soundpack>, volume: f32, paused: bool, output_device: Option<String>) -> EngineHandle {
+fn monitor_mic(rx: Receiver<bool>, mut enabled: bool, status: Arc<Mutex<EngineStatus>>) {
+    loop {
+        if !enabled {
+            let Ok(on) = rx.recv() else { return };
+            enabled = on;
+            continue;
+        }
+        let active = crate::microphone::active();
+        {
+            let mut status = status.lock().unwrap();
+            if let Ok(on) = rx.try_recv() {
+                enabled = on;
+                continue;
+            }
+            status.mic_active = active;
+        }
+        match rx.recv_timeout(Duration::from_secs(1)) {
+            Ok(on) => enabled = on,
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+    }
+}
+
+pub fn spawn(pack: Arc<Soundpack>, volume: f32, paused: bool, pause_on_mic: bool, output_device: Option<String>) -> EngineHandle {
     let (tx, rx) = mpsc::channel();
     let status = Arc::new(Mutex::new(EngineStatus {
         audio: AudioStatus::Starting,
+        mic_active: (!pause_on_mic).then_some(false),
         stats: TrackerStats::default(),
         voices_played: 0,
     }));
+    let (monitor, changes) = mpsc::channel();
+    let mic_status = Arc::clone(&status);
+    std::thread::spawn(move || monitor_mic(changes, pause_on_mic, mic_status));
     let thread_status = Arc::clone(&status);
     std::thread::Builder::new()
         .name("boardbeat-audio".into())
         .spawn(move || Engine::new(pack, volume, paused, output_device, thread_status).run(rx))
         .expect("spawn audio thread");
-    EngineHandle { tx, status }
+    EngineHandle { tx, status, monitor }
 }
 
 /// The outputs the system offers right now, in its order. Enumerating can
@@ -185,13 +221,17 @@ impl Engine {
         }
     }
 
+    fn can_play(&self, preview: bool) -> bool {
+        (preview || !self.paused) && self.status.lock().unwrap().mic_active == Some(false)
+    }
+
     fn handle(&mut self, command: Command) {
         match command {
             Command::Input(event) => {
                 if let Some(strike) = self.tracker.apply(event)
-                    && !self.paused
+                    && self.can_play(false)
                 {
-                    self.play(strike, Duration::ZERO);
+                    self.play(strike, Duration::ZERO, None);
                 }
             }
             Command::SetVolume(volume) => self.volume = volume,
@@ -203,12 +243,13 @@ impl Engine {
                     self.reopen();
                 }
             }
-            Command::Preview(key, edge) => match edge {
-                PreviewEdge::Down => self.play(Strike::Down(key), Duration::ZERO),
-                PreviewEdge::Up => self.play(Strike::Up(key), Duration::ZERO),
+            Command::Preview(..) if !self.can_play(true) => {}
+            Command::Preview(key, edge, pack) => match edge {
+                PreviewEdge::Down => self.play(Strike::Down(key), Duration::ZERO, pack.as_deref()),
+                PreviewEdge::Up => self.play(Strike::Up(key), Duration::ZERO, pack.as_deref()),
                 PreviewEdge::Tap => {
-                    self.play(Strike::Down(key), Duration::ZERO);
-                    self.play(Strike::Up(key), PREVIEW_RELEASE_DELAY);
+                    self.play(Strike::Down(key), Duration::ZERO, pack.as_deref());
+                    self.play(Strike::Up(key), PREVIEW_RELEASE_DELAY, pack.as_deref());
                 }
             },
         }
@@ -236,14 +277,20 @@ impl Engine {
         self.ensure_output();
     }
 
-    fn play(&mut self, strike: Strike, delay: Duration) {
-        let Some(voice) = self.picker.pick(strike, &self.pack, &self.voice_settings) else { return };
+    fn render_strike(&mut self, strike: Strike, preview: Option<&Soundpack>) -> Option<(u32, Vec<f32>)> {
+        let pack = preview.unwrap_or(&self.pack);
+        let voice = self.picker.pick(strike, pack, &self.voice_settings)?;
         let voice = Voice { gain: voice.gain * self.volume, ..voice };
-        if voice.gain <= 0.0 || !self.ensure_output() {
+        let (rate, mut data) = render(&voice, pack);
+        apply_output_gain(&mut data);
+        Some((rate, data))
+    }
+
+    fn play(&mut self, strike: Strike, delay: Duration, preview: Option<&Soundpack>) {
+        if self.volume <= 0.0 || !self.ensure_output() {
             return;
         }
-        let (rate, mut data) = render(&voice, &self.pack);
-        apply_output_gain(&mut data);
+        let Some((rate, data)) = self.render_strike(strike, preview) else { return };
         let Some(output) = &self.output else { return };
         let source = SamplesBuffer::new(NonZero::new(2).unwrap(), NonZero::new(rate).unwrap(), data);
         if delay.is_zero() {
@@ -336,13 +383,20 @@ mod tests {
     use serde_json::from_str;
 
     fn engine(pinned: Option<&str>) -> Engine {
-        let pack = Soundpack::load_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../sounds/mx-blue")).unwrap();
+        test_engine("mx-blue", pinned)
+    }
+
+    fn test_engine(id: &str, pinned: Option<&str>) -> Engine {
+        let pack = Soundpack::load_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../sounds").join(id)).unwrap();
         let status = Arc::new(Mutex::new(EngineStatus {
             audio: AudioStatus::Starting,
+            mic_active: Some(false),
             stats: TrackerStats::default(),
             voices_played: 0,
         }));
-        Engine::new(Arc::new(pack), 0.6, false, pinned.map(str::to_owned), status)
+        let mut engine = Engine::new(Arc::new(pack), 0.6, false, pinned.map(str::to_owned), status);
+        engine.picker = VoicePicker::new(1);
+        engine
     }
 
     fn unavailable(engine: &Engine) -> Option<String> {
@@ -386,6 +440,37 @@ mod tests {
         engine.handle(Command::SetOutputDevice(None));
         assert_eq!(engine.pinned, None);
         assert_ne!(unavailable(&engine).as_deref(), Some(NOT_CONNECTED), "following the system opens the default");
+    }
+
+    #[test]
+    fn audition_uses_the_requested_samples_and_keeps_the_active_pack() {
+        let mut blue = engine(None);
+        let mut red = test_engine("mx-red", None);
+        for strike in [Strike::Down(PhysicalKey::KeyA), Strike::Up(PhysicalKey::KeyA)] {
+            let preview = blue.render_strike(strike, Some(&red.pack)).unwrap();
+            let expected = red.render_strike(strike, None).unwrap();
+            assert!(preview == expected);
+            assert!(preview.1.iter().any(|x| x.abs() > 0.001));
+            assert_eq!(blue.pack.info.id, "mx-blue");
+        }
+    }
+
+    #[test]
+    fn microphone_blocks_preview_and_typing_without_overwriting_manual_pause() {
+        let mut engine = engine(None);
+        let status = Arc::clone(&engine.status);
+        assert!(engine.can_play(false));
+        for active in [Some(true), None] {
+            status.lock().unwrap().mic_active = active;
+            assert!(!engine.can_play(false));
+            assert!(!engine.can_play(true));
+        }
+        engine.handle(Command::SetPaused(true));
+        status.lock().unwrap().mic_active = Some(false);
+        assert!(!engine.can_play(false));
+        assert!(engine.can_play(true));
+        engine.handle(Command::SetPaused(false));
+        assert!(engine.can_play(false));
     }
 
     #[test]

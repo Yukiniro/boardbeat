@@ -245,7 +245,9 @@ label[for] {
 }
 @media (prefers-reduced-motion: no-preference) {
   .keycap:active img,
-  .sound-window:has(.keyboard button:is([data-held], [data-pointer], [data-tap])) .keycap img {
+  .sound-window:has(.keyboard button:is([data-held], [data-pointer], [data-tap], [data-audition]))
+    .keycap
+    img {
     transform: translateY(6px) scale(0.97);
     transition-duration: 0s;
   }

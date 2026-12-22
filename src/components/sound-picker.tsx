@@ -4,26 +4,7 @@ import { RadioGroup } from "radix-ui";
 
 import type { PackInfo } from "@/lib/boardbeat";
 import { packLine, packName, t, type Locale } from "@/lib/i18n";
-
-const colors = new Map([
-  ["mx-blue", "#3879d6"],
-  ["mx-brown", "#9c6444"],
-  ["mx-red", "#dc4551"],
-  ["mx-black", "#31333d"],
-  ["hhkb-topre", "#8262b1"],
-  ["alps-orange", "#e48b3e"],
-  ["buckling-spring", "#5c7e8d"],
-  ["typewriter", "#218475"],
-]);
-const orderedIds = [...colors.keys()];
-const images = import.meta.glob<string>("../assets/keycaps/*.webp", {
-  eager: true,
-  import: "default",
-});
-
-function toneColor(id: string) {
-  return colors.get(id) ?? "#758094";
-}
+import { keycap, orderedPacks, toneColor } from "@/lib/tones";
 
 export function SoundPicker({
   pack,
@@ -36,13 +17,10 @@ export function SoundPicker({
   locale: Locale;
   onSelect: (id: string) => void;
 }) {
-  // Keep the built-in swatches in a fixed order, then include any extra sound packs.
-  const options = orderedIds
-    .flatMap((id) => packs.filter((p) => p.id === id))
-    .concat(packs.filter((p) => !colors.has(p.id)));
+  const options = orderedPacks(packs);
   const index = options.findIndex((p) => p.id === pack.id);
   const name = packName(locale, pack);
-  const image = images[`../assets/keycaps/${pack.id}.webp`];
+  const image = keycap(pack.id);
   function step(delta: number) {
     onSelect(options[(index + delta + options.length) % options.length].id);
   }

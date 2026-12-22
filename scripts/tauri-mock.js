@@ -99,6 +99,8 @@
     packs,
     pack: packById(options.pack ?? packs[0].id),
     paused: options.paused ?? false,
+    pauseOnMic: options.pauseOnMic ?? false,
+    micActive: false,
     island: options.island ?? true,
     volume: options.volume ?? 0.6,
     autostart: options.autostart ?? false,
@@ -241,6 +243,7 @@
     if (cmd === "set_pack") status.pack = packById(args.id);
     if (cmd === "set_autostart") status.autostart = args.enabled;
     if (cmd === "set_volume") status.volume = args.volume;
+    if (cmd === "set_pause_on_mic") status.pauseOnMic = args.enabled;
     if (cmd === "set_paused") status.paused = args.paused;
     if (cmd === "set_island") status.island = args.island;
     if (cmd === "set_locale") {
@@ -286,6 +289,7 @@
       cmd === "set_pack" ||
       cmd === "set_autostart" ||
       cmd === "set_volume" ||
+      cmd === "set_pause_on_mic" ||
       cmd === "set_paused" ||
       cmd === "set_island" ||
       cmd === "set_locale" ||
@@ -318,6 +322,9 @@
   };
   window.selectFromTray = (id) => {
     status.pack = packById(id);
+  };
+  window.setMicActive = (active) => {
+    status.micActive = active;
   };
   window.setAudioState = (state) => {
     status.audio =

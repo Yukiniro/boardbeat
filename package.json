@@ -17,6 +17,8 @@
     "release": "node scripts/release-tag.mjs",
     "test:release": "node --test scripts/release.test.mjs scripts/boardbeat-updater.test.mjs",
     "test:commits": "node --test scripts/lint-commits.test.mjs",
+    "test:audition": "node --test scripts/keyboard-audition.test.mjs",
+    "test:tray": "node --test scripts/tray-placement.test.mjs",
     "test:island": "node --test scripts/island-keys.test.mjs",
     "playwright": "node scripts/playwright-node.cjs",
     "check:update": "node scripts/playwright-node.cjs scripts/check-update.cjs",

@@ -2,6 +2,7 @@ mod engine;
 mod i18n;
 #[cfg(target_os = "macos")]
 mod macos_menu;
+mod microphone;
 mod settings;
 mod update;
 
@@ -24,6 +25,7 @@ use update::UpdateState;
 
 const SOUNDS_RESOURCE: &str = "sounds";
 const PACK_MENU_PREFIX: &str = "pack:";
+const VOLUME_MENU_PREFIX: &str = "volume:";
 const UPDATE_MENU_ID: &str = "update";
 const PERMISSION_POLL: Duration = Duration::from_millis(1500);
 /// Passed by the login item, so a launch at login stays in the tray.
@@ -47,6 +49,8 @@ struct Tray {
     icon: TrayIcon<Wry>,
     update: MenuItem<Wry>,
     pause: MenuItem<Wry>,
+    volume_menu: Submenu<Wry>,
+    volume_items: Vec<CheckMenuItem<Wry>>,
     pack_menu: Submenu<Wry>,
     pack_items: Vec<CheckMenuItem<Wry>>,
     open: MenuItem<Wry>,
@@ -73,6 +77,8 @@ struct Status {
     input: InputStatus,
     audio: AudioStatus,
     paused: bool,
+    pause_on_mic: bool,
+    mic_active: Option<bool>,
     island: bool,
     volume: f32,
     autostart: bool,
@@ -96,6 +102,8 @@ impl AppState {
             input: self.input.lock().unwrap().status.clone(),
             audio: engine.audio,
             paused: settings.paused,
+            pause_on_mic: settings.pause_on_mic,
+            mic_active: engine.mic_active,
             island: settings.island,
             volume: settings.volume,
             autostart: *self.autostart.lock().unwrap(),
@@ -122,6 +130,8 @@ impl AppState {
         let tray = &self.tray;
         let _ = tray.icon.set_tooltip(Some(&text.tray_tooltip));
         let _ = tray.pause.set_text(pause_label(locale, paused));
+        let volume = self.settings.lock().unwrap().volume;
+        self.show_volume(volume);
         let _ = tray.pack_menu.set_text(&text.tone);
         for item in &tray.pack_items {
             let menu_id = item.id();
@@ -176,6 +186,22 @@ impl AppState {
         for item in &self.tray.pack_items {
             let _ = item.set_checked(item.id().as_ref() == pack_menu_id(&pack.info.id));
         }
+    }
+
+    fn show_volume(&self, volume: f32) {
+        let percent = (volume * 100.0).round() as u8;
+        let label = format!("{}  {percent}%", messages(self.locale()).volume);
+        let _ = self.tray.volume_menu.set_text(label);
+        for item in &self.tray.volume_items {
+            let _ = item.set_checked(volume_percent(item.id().as_ref()) == Some(percent));
+        }
+    }
+
+    fn set_volume(&self, volume: f32) {
+        let volume = clamp_volume(volume);
+        self.update_settings(|s| s.volume = volume);
+        self.engine.send(Command::SetVolume(volume));
+        self.show_volume(volume);
     }
 
     fn set_paused(&self, paused: bool) {
@@ -239,6 +265,10 @@ fn pack_label(locale: Locale, pack: &PackInfo) -> String {
     }
 }
 
+fn volume_percent(id: &str) -> Option<u8> {
+    id.strip_prefix(VOLUME_MENU_PREFIX)?.parse().ok().filter(|&n| n <= 100)
+}
+
 fn pack_menu_id(pack: &str) -> String {
     format!("{PACK_MENU_PREFIX}{pack}")
 }
@@ -274,15 +304,20 @@ fn get_status(state: State<'_, AppState>) -> Status {
 
 #[tauri::command]
 fn set_volume(state: State<'_, AppState>, volume: f32) -> Status {
-    let volume = clamp_volume(volume);
-    state.update_settings(|s| s.volume = volume);
-    state.engine.send(Command::SetVolume(volume));
+    state.set_volume(volume);
     state.status()
 }
 
 #[tauri::command]
 fn set_paused(state: State<'_, AppState>, paused: bool) -> Status {
     state.set_paused(paused);
+    state.status()
+}
+
+#[tauri::command]
+fn set_pause_on_mic(state: State<'_, AppState>, enabled: bool) -> Status {
+    state.update_settings(|s| s.pause_on_mic = enabled);
+    state.engine.pause_on_mic(enabled);
     state.status()
 }
 
@@ -338,8 +373,25 @@ fn set_output_device(state: State<'_, AppState>, device: Option<OutputDevice>) -
 }
 
 #[tauri::command]
-fn preview(state: State<'_, AppState>, key: PhysicalKey, edge: PreviewEdge) {
-    state.engine.send(Command::Preview(key, edge));
+fn preview(state: State<'_, AppState>, key: PhysicalKey, edge: PreviewEdge, pack: Option<String>) -> Result<(), String> {
+    let pack = pack.map(|id| {
+        state.packs.iter().find(|p| p.info.id == id).cloned().ok_or_else(|| format!("Unknown sound pack: {id}"))
+    }).transpose()?;
+    state.engine.send(Command::Preview(key, edge, pack));
+    Ok(())
+}
+
+#[tauri::command]
+fn open_settings(app: AppHandle, updates: bool) {
+    show_settings(&app);
+    if updates {
+        let _ = app.emit_to("main", "boardbeat://updates", ());
+    }
+}
+
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    app.exit(0);
 }
 
 #[tauri::command]
@@ -388,6 +440,21 @@ fn restart_app(app: AppHandle) {
     }
 }
 
+fn over_tray_icon(app: &AppHandle) -> bool {
+    let Some(icon) = app.tray_by_id("boardbeat") else { return false };
+    let (Ok(Some(rect)), Ok(point)) = (icon.rect(), app.cursor_position()) else { return false };
+    let origin = rect.position.to_physical::<f64>(1.0);
+    let size = rect.size.to_physical::<f64>(1.0);
+    (origin.x..origin.x + size.width).contains(&point.x) && (origin.y..origin.y + size.height).contains(&point.y)
+}
+
+fn dismiss_tray(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("tray") {
+        let _ = window.emit_to("tray", "tray-close", ());
+        let _ = window.hide();
+    }
+}
+
 fn show_settings(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -430,7 +497,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     }
     let pack = packs.iter().find(|p| p.info.id == settings.pack).unwrap_or(&packs[0]);
     let output_device = settings.output_device.as_ref().map(|device| device.id.clone());
-    let engine = engine::spawn(Arc::clone(pack), settings.volume, settings.paused, output_device);
+    let engine = engine::spawn(Arc::clone(pack), settings.volume, settings.paused, settings.pause_on_mic, output_device);
     let pack_items = packs
         .iter()
         .map(|p| CheckMenuItem::with_id(app, pack_menu_id(&p.info.id), "", true, p.info.id == pack.info.id, None::<&str>))
@@ -439,24 +506,42 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         pack_items.iter().map(|i| i as &dyn tauri::menu::IsMenuItem<Wry>).collect();
     let pack_menu = Submenu::with_items(app, "", true, &pack_refs)?;
 
+    let volume_menu = Submenu::new(app, "", true)?;
+    let mut volume_items = Vec::new();
+    for percent in (0..=100).step_by(10) {
+        let item = CheckMenuItem::with_id(
+            app, format!("{VOLUME_MENU_PREFIX}{percent}"), format!("{percent}%"), true, false, None::<&str>,
+        )?;
+        volume_menu.append(&item)?;
+        volume_items.push(item);
+    }
+
     let pause_item = MenuItem::with_id(app, "pause", "", true, None::<&str>)?;
     let open_item = MenuItem::with_id(app, "open", "", true, None::<&str>)?;
     let update_item = MenuItem::with_id(app, UPDATE_MENU_ID, "", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", "", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
-        &[&pause_item, &pack_menu, &open_item, &update_item, &PredefinedMenuItem::separator(app)?, &quit_item],
+        &[&pause_item, &volume_menu, &pack_menu, &open_item, &update_item, &PredefinedMenuItem::separator(app)?, &quit_item],
     )?;
     let mut tray = TrayIconBuilder::with_id("boardbeat")
         .menu(&menu)
-        // The menu bar convention is a menu on click; the Windows tray
-        // convention is the window on left click and the menu on right.
-        .show_menu_on_left_click(!cfg!(windows))
+        .show_menu_on_left_click(false)
+        .show_menu_on_right_click(false)
         .on_tray_icon_event(|tray, event| {
-            if cfg!(windows)
-                && let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event
+            let TrayIconEvent::Click { button, button_state: MouseButtonState::Up, position, .. } = event else { return };
+            let app = tray.app_handle();
+            if cfg!(windows) && button == MouseButton::Left {
+                dismiss_tray(app);
+                show_settings(app);
+            } else if matches!(button, MouseButton::Left | MouseButton::Right)
+                && let Some(window) = app.get_webview_window("tray")
             {
-                show_settings(tray.app_handle());
+                if window.is_visible().unwrap_or(false) {
+                    dismiss_tray(app);
+                } else if window.emit_to("tray", "tray-open", position).is_err() {
+                    let _ = tray.show_menu();
+                }
             }
         })
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -466,13 +551,12 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 state.set_paused(paused);
             }
             "open" => show_settings(app),
-            UPDATE_MENU_ID => {
-                show_settings(app);
-                let _ = app.emit_to("main", "boardbeat://updates", ());
-            }
+            UPDATE_MENU_ID => open_settings(app.clone(), true),
             "quit" => app.exit(0),
             id => {
-                if let Some(pack) = id.strip_prefix(PACK_MENU_PREFIX) {
+                if let Some(percent) = volume_percent(id) {
+                    app.state::<AppState>().set_volume(f32::from(percent) / 100.0);
+                } else if let Some(pack) = id.strip_prefix(PACK_MENU_PREFIX) {
                     app.state::<AppState>().set_pack(pack);
                 }
             }
@@ -498,7 +582,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         input: Mutex::new(Input { service: None, status: InputStatus::NeedsPermission }),
         autostart: Mutex::new(app.autolaunch().is_enabled().unwrap_or(false)),
         update: Mutex::new(update),
-        tray: Tray { icon: tray, update: update_item, pause: pause_item, pack_menu, pack_items, open: open_item, quit: quit_item },
+        tray: Tray {
+            icon: tray, update: update_item, pause: pause_item, volume_menu, volume_items, pack_menu, pack_items,
+            open: open_item, quit: quit_item,
+        },
     });
     if let Some(island) = app.get_webview_window("island") {
         let _ = island.set_ignore_cursor_events(true);
@@ -540,6 +627,16 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![AUTOSTART_ARG])))
         .setup(setup)
         .on_window_event(|window, event| {
+            if window.label() == "tray" {
+                match event {
+                    WindowEvent::CloseRequested { api, .. } => api.prevent_close(),
+                    // The tray icon takes focus before the click event reaches its toggle handler.
+                    WindowEvent::Focused(false) if !over_tray_icon(window.app_handle()) => {}
+                    _ => return,
+                }
+                dismiss_tray(window.app_handle());
+                return;
+            }
             if window.label() != "main" {
                 return;
             }
@@ -565,8 +662,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_status,
+            open_settings,
+            quit_app,
             set_volume,
             set_paused,
+            set_pause_on_mic,
             set_island,
             arm_island,
             set_autostart,
@@ -608,6 +708,16 @@ mod tests {
             author: String::new(),
             license: String::new(),
             source: None,
+        }
+    }
+
+    #[test]
+    fn tray_volume_accepts_only_percentages() {
+        for n in (0..=100).step_by(10) {
+            assert_eq!(volume_percent(&format!("volume:{n}")), Some(n));
+        }
+        for id in ["volume:101", "volume:-1", "volume:", "pack:50", "pause"] {
+            assert_eq!(volume_percent(id), None);
         }
     }
 

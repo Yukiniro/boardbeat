@@ -135,6 +135,13 @@ async function check(browser, platform, width, height) {
     ),
   );
 
+  const play = page.getByRole("button", { name: "播放试听" });
+  await play.click();
+  await board.locator("[data-audition]").first().waitFor({ state: "attached" });
+  await page.getByRole("button", { name: "停止试听" }).click();
+  await play.waitFor();
+  assert.equal(await board.locator("[data-audition]").count(), 0);
+  assert.deepEqual((await calls())[0], { key: "KeyH", edge: "down" });
   const kb = page.keyboard;
   const designs = page.getByRole("button", { name: /键盘外观/ });
   const menu = page.getByRole("menu");
@@ -254,6 +261,9 @@ async function check(browser, platform, width, height) {
   await dialog.getByRole("button", { name: "检查更新" }).click();
   await dialog.getByText("已是最新版本").waitFor();
   assert(await dialog.getByRole("switch", { name: "音效开关" }).isChecked());
+  const mic = dialog.getByRole("switch", { name: "麦克风使用时暂停音效" });
+  await mic.click();
+  assert(await mic.isChecked());
   const login = dialog.getByRole("switch", { name: "开机自动启动" });
   await login.click();
   assert(await login.isChecked());
@@ -540,6 +550,29 @@ async function check(browser, platform, width, height) {
     await kb.press("Escape");
     assert(await tone.getByRole("radio", { name: "静电容" }).isChecked());
     assert.deepEqual(await calls(), []);
+  }
+  if (width === 1024) {
+    await settings("设置").click();
+    await mic.click();
+    assert(await mic.isChecked());
+    await sound.click();
+    await kb.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await play.click();
+    await page.evaluate(() => window.setMicActive(true));
+    await page.getByText("麦克风使用中，音效已暂停").waitFor();
+    assert(await play.isDisabled());
+    assert.equal(await board.locator("[data-audition]").count(), 0);
+    await calls();
+    await key("KeyL").click();
+    await page.getByRole("button", { name: "试听当前音色" }).click();
+    assert.deepEqual(await calls(), []);
+    await page.evaluate(() => window.setMicActive(null));
+    await page.getByText("无法检测麦克风，音效已暂停").waitFor();
+    await page.evaluate(() => window.setMicActive(false));
+    await page.getByText("仍可点击键帽试听").waitFor();
+    assert(await page.evaluate(() => window.__boardbeatMock.status.paused));
+    assert(await play.isEnabled());
   }
   await page.close();
   console.log(`${platform} ${width}x${height} OK`);

@@ -176,6 +176,27 @@ async function calls(page, cmd) {
     assert.equal((await calls(manual, "install_update")).length, 0);
     await manual.close();
 
+    const menu = await browser.newPage({ viewport: { width: 574, height: 480 } });
+    await injectTauriMock(menu, { platform: "macos", windowLabel: "tray" });
+    await menu.goto(new URL("/tray.html", url).href);
+    await menu.evaluate(() => window.__boardbeatMock.emit("tray-open", { x: 200, y: 20 }));
+    await menu.getByRole("button", { name: "检查更新" }).waitFor();
+    await menu.evaluate(() =>
+      window.__boardbeatMock.setUpdate({
+        state: "available",
+        version: "0.4.0",
+        notes: "",
+        canInstall: true,
+      }),
+    );
+    await menu.getByRole("button", { name: "更新到 0.4.0" }).click();
+    assert.deepEqual(
+      (await calls(menu, "open_settings")).map((call) => call.args),
+      [{ updates: true }],
+    );
+    assert.equal((await calls(menu, "install_update")).length, 0);
+    await menu.close();
+
     const tray = await openApp(browser, wide);
     await tray.evaluate(() => window.__boardbeatMock.emit("boardbeat://updates"));
     dialog = tray.getByRole("dialog");

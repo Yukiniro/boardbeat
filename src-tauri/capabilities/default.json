@@ -1,12 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the settings and island windows",
-  "windows": ["main", "island"],
+  "description": "Capability for the settings, tray and island windows",
+  "windows": ["main", "island", "tray"],
   "permissions": [
     "core:default",
     "core:window:allow-set-theme",
     "core:window:allow-show",
+    "core:window:allow-set-focus",
     "core:window:allow-hide",
     "core:window:allow-set-size",
     "core:window:allow-set-position"
