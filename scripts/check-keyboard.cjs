@@ -11,6 +11,10 @@ const packs = [
   "mx-red",
   "typewriter",
 ].map((id) => require(`../sounds/${id}/pack.json`));
+const outputDevices = [
+  { id: "mock:speakers", name: "MacBook Pro 扬声器" },
+  { id: "mock:usb", name: "扬声器 (USB Audio Device with an Unusually Long Driver Name)" },
+];
 
 async function check(browser, platform, width, height) {
   const page = await browser.newPage({ viewport: { width, height }, colorScheme: "light" });
@@ -20,6 +24,7 @@ async function check(browser, platform, width, height) {
     locale: "zh-CN",
     localePreference: "zh-CN",
     island: false,
+    outputDevices,
   });
   await page.goto(process.env.BOARDBEAT_TEST_URL ?? "http://127.0.0.1:5391");
   const board = page.getByRole("toolbar", { name: "键盘试听" });
@@ -239,7 +244,7 @@ async function check(browser, platform, width, height) {
     width: sheetWidth,
     height,
   });
-  assert.deepEqual(await dialog.getByRole("heading").allInnerTexts(), ["设置", "通用"]);
+  assert.deepEqual(await dialog.getByRole("heading").allInnerTexts(), ["设置", "通用", "声音"]);
   assert(await dialog.getByRole("switch", { name: "音效开关" }).isChecked());
   const login = dialog.getByRole("switch", { name: "开机自动启动" });
   await login.click();
@@ -277,6 +282,7 @@ async function check(browser, platform, width, height) {
   await dialog.waitFor({ state: "hidden" });
   assert.deepEqual(await calls(), [tap]);
   assert.equal(await page.evaluate(() => document.documentElement.lang), "zh-CN");
+  await checkOutputDevice();
   await page.evaluate(() => localStorage.setItem("keyboard-design", "ocean"));
   await page.evaluate(() => localStorage.setItem("keyboard-layout", "invalid"));
   await page.reload();
@@ -495,6 +501,54 @@ async function check(browser, platform, width, height) {
   }
   await page.close();
   console.log(`${platform} ${width}x${height} OK`);
+
+  async function checkOutputDevice() {
+    const [speakers, usb] = outputDevices;
+    const output = dialog.getByRole("combobox", { name: "输出设备" });
+    const optionNames = () => output.locator("option").allTextContents();
+    const nextPreview = async () => {
+      await page.waitForFunction(() => window.previews.length > 0);
+      assert.deepEqual(await calls(), [tap]);
+    };
+    const picked = () => page.evaluate(() => window.__boardbeatMock.status.outputDevice);
+    const issue = page.getByRole("button", { name: /找不到可用的音频输出/ });
+    await settings("设置").click();
+    await settled();
+    assert.equal(await output.inputValue(), "system");
+    assert.deepEqual(await optionNames(), ["跟随系统", speakers.name, usb.name]);
+    await output.selectOption(usb.id);
+    await nextPreview();
+    assert.deepEqual(await picked(), usb);
+    const sheet = await dialog.boundingBox();
+    const select = await output.boundingBox();
+    assert(
+      select.x >= sheet.x && select.x + select.width <= sheet.x + sheet.width,
+      "the device name fits",
+    );
+    const label = await output.locator("xpath=ancestor::label/span[1]").boundingBox();
+    assert(label.height < 24 && label.x + label.width <= select.x, "the label stays on one line");
+    await page.evaluate((devices) => window.setOutputDevices(devices), [speakers]);
+    await output
+      .locator("option", { hasText: `未连接 · ${usb.name}` })
+      .waitFor({ state: "attached" });
+    assert.equal(await output.inputValue(), usb.id);
+    await kb.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await issue.click();
+    await dialog.getByText(`所选的输出设备「${usb.name}」现在不可用`).waitFor();
+    await kb.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await page.evaluate((devices) => window.setOutputDevices(devices), outputDevices);
+    await issue.waitFor({ state: "hidden" });
+    await settings("设置").click();
+    await settled();
+    assert.deepEqual(await optionNames(), ["跟随系统", speakers.name, usb.name]);
+    await output.selectOption("system");
+    await nextPreview();
+    assert.equal(await picked(), null);
+    await kb.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+  }
 }
 
 (async () => {

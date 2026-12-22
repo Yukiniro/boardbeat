@@ -69,7 +69,13 @@
     },
   ];
 
+  const fallbackOutputDevices = [
+    { id: "mock:speakers", name: "Mock Speakers" },
+    { id: "mock:headphones", name: "Mock Headphones" },
+  ];
+
   const options = window.__BOARDBEAT_TAURI_MOCK__ ?? {};
+  let outputDevices = structuredClone(options.outputDevices ?? fallbackOutputDevices);
   const packs = (options.packs ?? fallbackPacks).map((pack) => ({
     id: pack.id,
     name: pack.name,
@@ -81,6 +87,12 @@
   const packById = (id) => packs.find((pack) => pack.id === id) ?? packs[0];
   const localeFromPreference = (preference) =>
     preference === "system" ? (options.systemLocale ?? "zh-CN") : preference;
+  const readyAudio = {
+    state: "ready",
+    device: "Mock Output",
+    sampleRate: 48000,
+    bufferFrames: 256,
+  };
 
   const status = {
     platform: options.platform ?? "linux",
@@ -91,14 +103,10 @@
     volume: options.volume ?? 0.6,
     autostart: options.autostart ?? false,
     input: options.input ?? { state: "running" },
-    audio: options.audio ?? {
-      state: "ready",
-      device: "Mock Output",
-      sampleRate: 48000,
-      bufferFrames: 256,
-    },
+    audio: options.audio ?? { ...readyAudio },
     locale: options.locale ?? "zh-CN",
     localePreference: options.localePreference ?? "zh-CN",
+    outputDevice: options.outputDevice ?? null,
     update: options.update ?? null,
     stats: {
       presses: 0,
@@ -113,6 +121,18 @@
   };
 
   const snapshot = () => structuredClone(status);
+  // Like the engine, a picked device that is gone leaves the audio unavailable
+  // instead of falling back to the system default.
+  const syncOutput = () => {
+    const picked = status.outputDevice;
+    if (!picked) {
+      status.audio = { ...readyAudio };
+    } else if (outputDevices.some((device) => device.id === picked.id)) {
+      status.audio = { ...readyAudio, device: picked.name };
+    } else {
+      status.audio = { state: "unavailable", message: "output device not connected" };
+    }
+  };
   const windowLabel = options.windowLabel ?? "main";
   const monitor = {
     name: "Mock Display",
@@ -226,6 +246,11 @@
       status.localePreference = args.preference;
       status.locale = localeFromPreference(args.preference);
     }
+    if (cmd === "list_output_devices") return structuredClone(outputDevices);
+    if (cmd === "set_output_device") {
+      status.outputDevice = args.device ?? null;
+      syncOutput();
+    }
     if (cmd === "reveal_running_app") {
       window.revealed = true;
       window.__boardbeatMock.revealed = true;
@@ -246,6 +271,7 @@
       cmd === "set_paused" ||
       cmd === "set_island" ||
       cmd === "set_locale" ||
+      cmd === "set_output_device" ||
       cmd === "request_input_permission"
     ) {
       return snapshot();
@@ -264,6 +290,9 @@
       emitEvent(event, payload);
     },
     snapshot,
+    get outputDevices() {
+      return structuredClone(outputDevices);
+    },
   };
   window.selectFromTray = (id) => {
     status.pack = packById(id);
@@ -273,8 +302,13 @@
       state === "unavailable"
         ? { state, message: "mock audio unavailable" }
         : state === "ready"
-          ? { state: "ready", device: "Mock Output", sampleRate: 48000, bufferFrames: 256 }
+          ? { ...readyAudio }
           : { state };
+  };
+  // Plugs or unplugs devices: pass the outputs the system offers now.
+  window.setOutputDevices = (devices) => {
+    outputDevices = structuredClone(devices);
+    if (status.outputDevice) syncOutput();
   };
   window.setInputState = (state) => {
     status.input = typeof state === "string" ? { state } : state;
