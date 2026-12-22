@@ -10,6 +10,7 @@ import {
 
 import { AboutUpdate } from "@/components/about-update";
 import { Keyboard } from "@/components/keyboard";
+import { OutputDeviceSetting } from "@/components/output-device-setting";
 import { PanelDialog } from "@/components/panel-dialog";
 import { SettingsGroup, SettingsRow, SettingsSheet } from "@/components/settings-sheet";
 import { SoundPicker } from "@/components/sound-picker";
@@ -18,7 +19,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { boardbeat, type Status } from "@/lib/boardbeat";
+import { boardbeat, type OutputDevice, type Status } from "@/lib/boardbeat";
 import { initialLocale, t } from "@/lib/i18n";
 
 const POLL_MS = 1000;
@@ -134,6 +135,12 @@ export default function App() {
       await boardbeat.preview("KeyG", "tap");
     });
 
+  const selectOutput = (device: OutputDevice | null) =>
+    run(async () => {
+      apply(await boardbeat.setOutputDevice(device));
+      await boardbeat.preview("KeyG", "tap");
+    });
+
   return (
     <Shell>
       <div className="sound-controls">
@@ -161,7 +168,12 @@ export default function App() {
                   <VolumeXIcon />
                   <AlertTitle>{t(locale, "noAudio")}</AlertTitle>
                   <AlertDescription>
-                    {t(locale, "noAudioDetail")}
+                    {status.outputDevice
+                      ? t(locale, "outputDeviceUnavailable").replace(
+                          "{name}",
+                          status.outputDevice.name,
+                        )
+                      : t(locale, "noAudioDetail")}
                     <span className="block text-xs opacity-80">{status.audio.message}</span>
                   </AlertDescription>
                 </Alert>
@@ -245,6 +257,14 @@ export default function App() {
             locale={locale}
             preference={status.localePreference}
             onChange={(preference) => run(() => boardbeat.setLocale(preference))}
+          />
+        </SettingsGroup>
+        <SettingsGroup title={t(locale, "settingsSound")}>
+          <OutputDeviceSetting
+            locale={locale}
+            selected={status.outputDevice}
+            onChange={selectOutput}
+            onError={setError}
           />
         </SettingsGroup>
         <SettingsGroup title={t(locale, "settingsAbout")}>

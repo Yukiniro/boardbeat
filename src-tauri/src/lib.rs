@@ -19,7 +19,7 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 use engine::{AudioStatus, Command, EngineHandle, PreviewEdge};
 use i18n::{Locale, LocalePreference, messages};
-use settings::{DEFAULT_PACK, Settings, SettingsFile, clamp_volume};
+use settings::{DEFAULT_PACK, OutputDevice, Settings, SettingsFile, clamp_volume};
 use update::UpdateState;
 
 const SOUNDS_RESOURCE: &str = "sounds";
@@ -80,6 +80,7 @@ struct Status {
     packs: Vec<PackInfo>,
     locale: Locale,
     locale_preference: LocalePreference,
+    output_device: Option<OutputDevice>,
     version: String,
     update: UpdateState,
     stats: TrackerStats,
@@ -102,6 +103,7 @@ impl AppState {
             packs: self.packs.iter().map(|p| p.info.clone()).collect(),
             locale: i18n::resolve(settings.locale, self.system_locale.as_deref()),
             locale_preference: settings.locale,
+            output_device: settings.output_device,
             version: self.tray.icon.app_handle().package_info().version.to_string(),
             update: self.update.lock().unwrap().clone(),
             stats: engine.stats,
@@ -321,6 +323,20 @@ fn set_locale(state: State<'_, AppState>, preference: LocalePreference) -> Statu
     state.status()
 }
 
+#[tauri::command(async)]
+fn list_output_devices() -> Vec<OutputDevice> {
+    engine::output_devices()
+}
+
+#[tauri::command]
+fn set_output_device(state: State<'_, AppState>, device: Option<OutputDevice>) -> Status {
+    let device = device.filter(|device| !device.id.is_empty());
+    let id = device.as_ref().map(|device| device.id.clone());
+    state.update_settings(|s| s.output_device = device);
+    state.engine.send(Command::SetOutputDevice(id));
+    state.status()
+}
+
 #[tauri::command]
 fn preview(state: State<'_, AppState>, key: PhysicalKey, edge: PreviewEdge) {
     state.engine.send(Command::Preview(key, edge));
@@ -413,7 +429,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("Could not restore window size: {error}");
     }
     let pack = packs.iter().find(|p| p.info.id == settings.pack).unwrap_or(&packs[0]);
-    let engine = engine::spawn(Arc::clone(pack), settings.volume, settings.paused);
+    let output_device = settings.output_device.as_ref().map(|device| device.id.clone());
+    let engine = engine::spawn(Arc::clone(pack), settings.volume, settings.paused, output_device);
     let pack_items = packs
         .iter()
         .map(|p| CheckMenuItem::with_id(app, pack_menu_id(&p.info.id), "", true, p.info.id == pack.info.id, None::<&str>))
@@ -555,6 +572,8 @@ pub fn run() {
             set_autostart,
             set_pack,
             set_locale,
+            list_output_devices,
+            set_output_device,
             preview,
             request_input_permission,
             reveal_running_app,
