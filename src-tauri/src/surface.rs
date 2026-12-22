@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use tauri::WebviewWindow;
 
-/// A tray card in CSS pixels from the top-left corner of the tray webview.
+/// A card in CSS pixels from the top-left corner of its webview.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
 pub struct Card {
@@ -12,15 +12,15 @@ pub struct Card {
     radius: f64,
 }
 
-// The settings window and the tray only tint a system material. Whenever no
-// material can be placed, the page paints opaque surfaces instead, so every
-// answer except `true` means "paint solid".
+// The settings window, the tray and the frosted desktop widget only tint a
+// system material. Whenever no material can be placed, the page paints opaque
+// surfaces instead, so every answer except `true` means "paint solid".
 #[tauri::command]
 pub fn set_window_surface(window: WebviewWindow, dark: bool, reduced: bool, cards: Vec<Card>) -> bool {
     let frost = !reduced && !platform::reduced();
     match window.label() {
         "main" => platform::window(&window, dark, frost),
-        "tray" => platform::cards(&window, dark, if frost { &cards } else { &[] }) && frost,
+        "tray" | "island" => platform::cards(&window, dark, if frost { &cards } else { &[] }) && frost,
         _ => false,
     }
 }
@@ -32,13 +32,15 @@ pub fn prepare(window: &WebviewWindow) {
     platform::window(window, dark, !platform::reduced());
 }
 
-pub fn hide_tray(window: &WebviewWindow) {
+/// Removes a window's card materials before the window hides.
+pub fn clear_cards(window: &WebviewWindow) {
     platform::cards(window, false, &[]);
 }
 
 #[cfg(target_os = "macos")]
 mod platform {
     use std::cell::{Cell, RefCell};
+    use std::collections::HashMap;
     use std::ptr::NonNull;
 
     use objc2::MainThreadMarker;
@@ -63,7 +65,7 @@ mod platform {
     }
 
     thread_local! {
-        static CARDS: RefCell<Vec<Retained<NSView>>> = const { RefCell::new(Vec::new()) };
+        static CARDS: RefCell<HashMap<String, Vec<Retained<NSView>>>> = RefCell::new(HashMap::new());
         static WINDOW: Cell<Option<((bool, bool), bool)>> = const { Cell::new(None) };
     }
 
@@ -120,7 +122,8 @@ mod platform {
         let (Some(mtm), Some(content)) = (MainThreadMarker::new(), ns_window(window).and_then(|w| w.contentView())) else {
             return false;
         };
-        CARDS.with_borrow_mut(|views| {
+        CARDS.with_borrow_mut(|windows| {
+            let views = windows.entry(window.label().to_owned()).or_default();
             for view in views.drain(cards.len().min(views.len())..) {
                 view.removeFromSuperview();
             }
@@ -156,6 +159,7 @@ mod platform {
 #[cfg(windows)]
 mod platform {
     use std::cell::RefCell;
+    use std::collections::HashMap;
     use std::num::NonZeroIsize;
     use std::sync::Once;
 
@@ -169,9 +173,10 @@ mod platform {
     use windows_sys::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
     use windows_sys::Win32::UI::Controls::MARGINS;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, SPI_GETHIGHCONTRAST, SW_HIDE, SWP_NOACTIVATE,
-        SWP_SHOWWINDOW, SetWindowPos, ShowWindow, SystemParametersInfoW, WNDCLASSW, WS_EX_NOACTIVATE,
-        WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+        CreateWindowExW, DefWindowProcW, DestroyWindow, GWL_EXSTYLE, GetWindowLongW, LWA_ALPHA, RegisterClassW,
+        SPI_GETHIGHCONTRAST, SW_HIDE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetLayeredWindowAttributes, SetWindowPos,
+        ShowWindow, SystemParametersInfoW, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP,
+        WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
     };
     use windows_sys::w;
 
@@ -188,7 +193,7 @@ mod platform {
     }
 
     thread_local! {
-        static BACKDROPS: RefCell<Vec<HWND>> = const { RefCell::new(Vec::new()) };
+        static BACKDROPS: RefCell<HashMap<String, Vec<HWND>>> = RefCell::new(HashMap::new());
     }
 
     pub fn reduced() -> bool {
@@ -225,15 +230,19 @@ mod platform {
         true
     }
 
-    // Acrylic fills a whole window, so each tray card gets an inactive popup of
-    // its own size directly beneath the transparent tray window.
+    // Acrylic fills a whole window, so each card gets an inactive popup of its
+    // own size directly beneath the transparent window that draws the card.
     pub fn cards(window: &WebviewWindow, dark: bool, cards: &[Card]) -> bool {
-        let (Ok(tray), Ok(origin), Ok(scale)) = (window.hwnd(), window.inner_position(), window.scale_factor()) else {
+        let (Ok(above), Ok(origin), Ok(scale)) = (window.hwnd(), window.inner_position(), window.scale_factor()) else {
             return false;
         };
-        // The backdrops are separate windows, so they must not outlive a hidden tray.
+        // The backdrops are separate windows, so they must not outlive a hidden window.
         let cards = if window.is_visible().unwrap_or(false) { cards } else { &[] };
-        BACKDROPS.with_borrow_mut(|backdrops| {
+        // A click that passes through the desktop widget must pass through its backdrop too.
+        let ex_style = unsafe { GetWindowLongW(above.0, GWL_EXSTYLE) } as u32;
+        let passthrough = ex_style & WS_EX_TRANSPARENT != 0;
+        BACKDROPS.with_borrow_mut(|windows| {
+            let backdrops = windows.entry(window.label().to_owned()).or_default();
             for &backdrop in backdrops.iter().skip(cards.len()) {
                 unsafe { ShowWindow(backdrop, SW_HIDE) };
             }
@@ -241,7 +250,7 @@ mod platform {
                 let backdrop = match backdrops.get(index) {
                     Some(&backdrop) => backdrop,
                     None => {
-                        let Some(backdrop) = create() else { return false };
+                        let Some(backdrop) = create(passthrough) else { return false };
                         backdrops.push(backdrop);
                         backdrop
                     }
@@ -262,14 +271,14 @@ mod platform {
                         DeleteObject(region);
                     }
                     let (x, y) = (origin.x + px(card.x), origin.y + px(card.y));
-                    SetWindowPos(backdrop, tray.0, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                    SetWindowPos(backdrop, above.0, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
                 }
             }
             true
         })
     }
 
-    fn create() -> Option<HWND> {
+    fn create(passthrough: bool) -> Option<HWND> {
         static CLASS: Once = Once::new();
         let name = w!("BoardBeatTrayBackdrop");
         unsafe {
@@ -278,12 +287,21 @@ mod platform {
                 let class = WNDCLASSW { lpfnWndProc: Some(DefWindowProcW), hInstance: instance, lpszClassName: name, ..Default::default() };
                 RegisterClassW(&class);
             });
-            let style = WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST;
+            let mut style = WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST;
+            // Windows only lets clicks through a window that is both layered and transparent.
+            if passthrough {
+                style |= WS_EX_LAYERED | WS_EX_TRANSPARENT;
+            }
             let hwnd = CreateWindowExW(
                 style, name, std::ptr::null(), WS_POPUP, 0, 0, 0, 0, std::ptr::null_mut(), std::ptr::null_mut(), instance,
                 std::ptr::null(),
             );
             if hwnd.is_null() {
+                return None;
+            }
+            // A layered window stays invisible until it is given an opacity.
+            if passthrough && SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA) == 0 {
+                DestroyWindow(hwnd);
                 return None;
             }
             let margins = MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 };

@@ -79,12 +79,14 @@ const row =
 export function SettingsRow({
   label,
   hint,
+  disabled,
   onClick,
   children,
 }: {
   label: string;
   /** A short line under the label, e.g. why the control is unavailable. */
   hint?: string;
+  disabled?: boolean;
   onClick?: () => void;
   children: ReactNode;
 }) {
@@ -105,7 +107,7 @@ export function SettingsRow({
   }
   return (
     <label className={row}>
-      <span className={hint ? "min-w-0" : "shrink-0"}>
+      <span className={cn(hint ? "min-w-0" : "shrink-0", disabled && "text-muted-foreground")}>
         {label}
         {hint && (
           <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{hint}</span>
@@ -120,18 +122,26 @@ export function SelectSetting({
   label,
   value,
   options,
+  disabled,
   onChange,
 }: {
   label: string;
   value: string;
   options: { value: string; label: string }[];
+  disabled?: boolean;
   onChange: (value: string) => void;
 }) {
   return (
-    <SettingsRow label={label}>
-      <span className="relative flex min-w-0 items-center text-[13px] font-normal text-muted-foreground">
+    <SettingsRow label={label} disabled={disabled}>
+      <span
+        className={cn(
+          "relative flex min-w-0 items-center text-[13px] font-normal text-muted-foreground",
+          disabled && "opacity-50",
+        )}
+      >
         <select
           value={value}
+          disabled={disabled}
           aria-label={label}
           title={options.find((option) => option.value === value)?.label}
           onChange={(event) => onChange(event.target.value)}

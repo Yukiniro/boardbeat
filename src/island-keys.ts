@@ -1,6 +1,17 @@
 const ISLAND_LIMIT = 6;
 export const ISLAND_LIFE = 0.94;
+/** The stage at the default width. Every length here is drawn at this size times `scale`. */
 export const ISLAND_STAGE = { width: 360, height: 64 };
+export const ISLAND_WIDTH = { min: 270, max: 540, step: 45 };
+const GAP = 5;
+const ANCHOR_Y = 30;
+const RISE = 10;
+const PLATE_PADDING = 10;
+
+/** The stage keeps the 360:64 shape at every width. */
+export function islandStage(width: number) {
+  return { width, height: (width * ISLAND_STAGE.height) / ISLAND_STAGE.width };
+}
 
 export type IslandBubble = {
   id: number;
@@ -77,8 +88,18 @@ export function islandLabel(code: string, mac: boolean) {
   return NAMED[code] ?? code;
 }
 
-export function islandCapWidth(label: string) {
-  return Math.max(26, label.length * 9 + 14);
+export function islandCapWidth(label: string, scale = 1) {
+  return Math.max(26, label.length * 9 + 14) * scale;
+}
+
+function rowWidth(bubbles: IslandBubble[], scale: number) {
+  const caps = bubbles.reduce((sum, bubble) => sum + islandCapWidth(bubble.label, scale), 0);
+  return caps + GAP * scale * Math.max(0, bubbles.length - 1);
+}
+
+/** The frosted plate spans the packed row, but never past the stage. */
+export function islandPlateWidth(bubbles: IslandBubble[], scale = 1) {
+  return Math.min(ISLAND_STAGE.width, rowWidth(bubbles, 1) + 2 * PLATE_PADDING) * scale;
 }
 
 export function spawnIslandBubble(
@@ -87,10 +108,11 @@ export function spawnIslandBubble(
   now: number,
   id: number,
   rot: number,
+  scale = 1,
 ) {
   const next = bubbles.length >= ISLAND_LIMIT ? bubbles.slice(1) : bubbles.slice();
-  const centerX = ISLAND_STAGE.width / 2;
-  const centerY = 30;
+  const centerX = (ISLAND_STAGE.width * scale) / 2;
+  const centerY = ANCHOR_Y * scale;
   next.push({
     id,
     label,
@@ -101,33 +123,31 @@ export function spawnIslandBubble(
     targetY: centerY,
     rot,
   });
-  packIslandBubbles(next);
+  packIslandBubbles(next, scale);
   next[next.length - 1].x = next[next.length - 1].targetX;
   return next;
 }
 
-export function packIslandBubbles(bubbles: IslandBubble[]) {
-  const widths = bubbles.map((bubble) => islandCapWidth(bubble.label));
-  const gap = 5;
-  const total =
-    widths.reduce((sum, width) => sum + width, 0) + gap * Math.max(0, bubbles.length - 1);
-  let left = ISLAND_STAGE.width / 2 - total / 2;
-  bubbles.forEach((bubble, index) => {
-    bubble.targetX = left + widths[index] / 2;
-    bubble.targetY = 30;
-    left += widths[index] + gap;
-  });
+export function packIslandBubbles(bubbles: IslandBubble[], scale = 1) {
+  const gap = GAP * scale;
+  let left = (ISLAND_STAGE.width * scale) / 2 - rowWidth(bubbles, scale) / 2;
+  for (const bubble of bubbles) {
+    const width = islandCapWidth(bubble.label, scale);
+    bubble.targetX = left + width / 2;
+    bubble.targetY = ANCHOR_Y * scale;
+    left += width + gap;
+  }
 }
 
-export function stepIslandBubbles(bubbles: IslandBubble[], now: number, dt: number) {
+export function stepIslandBubbles(bubbles: IslandBubble[], now: number, dt: number, scale = 1) {
   const live = bubbles.filter((bubble) => now - bubble.born < ISLAND_LIFE);
-  if (live.length !== bubbles.length) packIslandBubbles(live);
+  if (live.length !== bubbles.length) packIslandBubbles(live, scale);
   const xEase = 1 - Math.exp(-18 * dt);
   const yEase = 1 - Math.exp(-16 * dt);
   for (const bubble of live) {
     const age = (now - bubble.born) / ISLAND_LIFE;
     bubble.x += (bubble.targetX - bubble.x) * xEase;
-    const desired = bubble.targetY - age * 10;
+    const desired = bubble.targetY - age * RISE * scale;
     bubble.y += (desired - bubble.y) * yEase;
   }
   return live;

@@ -8,6 +8,7 @@ const reduced = window.matchMedia(
 );
 let measure: (() => SurfaceCard[]) | null = null;
 let latest = 0;
+let paused = false;
 
 function inTauri() {
   return "__TAURI_INTERNALS__" in window;
@@ -18,7 +19,7 @@ function inTauri() {
  * until the material is in place, and turns opaque before it is removed.
  */
 export function syncSurface() {
-  if (!inTauri()) return;
+  if (!inTauri() || paused) return;
   const root = document.documentElement;
   if (reduced.matches) delete root.dataset.surface;
   const call = ++latest;
@@ -39,6 +40,17 @@ export function syncSurface() {
 export function setSurfaceCards(cards: (() => SurfaceCard[]) | null) {
   measure = cards;
   syncSurface();
+}
+
+/**
+ * Stops asking for a material on a page that only sometimes has one. Remove
+ * the cards first: a paused page leaves whatever material is in place.
+ */
+export function pauseSurface(pause: boolean) {
+  paused = pause;
+  if (!pause) return;
+  latest++;
+  delete document.documentElement.dataset.surface;
 }
 
 export function cardsOf(selector: string): SurfaceCard[] {

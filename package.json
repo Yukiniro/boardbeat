@@ -24,6 +24,7 @@
     "check:update": "node scripts/playwright-node.cjs scripts/check-update.cjs",
     "check:keyboard": "node scripts/playwright-node.cjs scripts/check-keyboard.cjs",
     "check:frost": "node scripts/playwright-node.cjs scripts/check-frost.cjs",
+    "check:island": "node scripts/playwright-node.cjs scripts/check-island.cjs",
     "prepare": "node scripts/install-hooks.mjs",
     "tauri": "tauri",
     "dev:app": "tauri dev",

@@ -12,15 +12,22 @@ import { AboutUpdate } from "@/components/about-update";
 import { Keyboard } from "@/components/keyboard";
 import { OutputDeviceSetting } from "@/components/output-device-setting";
 import { PanelDialog } from "@/components/panel-dialog";
-import { SettingsGroup, SettingsRow, SettingsSheet } from "@/components/settings-sheet";
+import {
+  SelectSetting,
+  SettingsGroup,
+  SettingsRow,
+  SettingsSheet,
+} from "@/components/settings-sheet";
 import { SoundPicker } from "@/components/sound-picker";
 import { LanguageSetting, ThemeSetting } from "@/components/theme-setting";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import { ISLAND_WIDTH, islandStage } from "@/island-keys";
 import { autoPauseNotice, boardbeat, type OutputDevice, type Status } from "@/lib/boardbeat";
 import { initialLocale, t } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 
 const POLL_MS = 1000;
 const inputIssue = {
@@ -34,6 +41,7 @@ export default function App() {
   const [status, setStatus] = useState<Status | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [volume, setVolume] = useState<number | null>(null);
+  const [islandDraft, setIslandDraft] = useState<number | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const dragging = useRef(false);
   const focusAbout = useRef(false);
@@ -127,6 +135,7 @@ export default function App() {
   const enabled = !status.paused;
   const autoPaused = autoPauseNotice(status);
   const shownVolume = volume ?? status.volume;
+  const islandSize = islandStage(islandDraft ?? status.islandWidth);
 
   const issue = status.audio.state === "unavailable" ? "noAudio" : inputIssue[status.input.state];
 
@@ -255,6 +264,45 @@ export default function App() {
               aria-label={t(locale, "desktopIsland")}
             />
           </SettingsRow>
+          <SettingsRow label={t(locale, "islandSize")} disabled={!status.island}>
+            <span className="flex min-w-0 flex-1 items-center gap-3">
+              <Slider
+                value={[islandSize.width]}
+                min={ISLAND_WIDTH.min}
+                max={ISLAND_WIDTH.max}
+                step={ISLAND_WIDTH.step}
+                disabled={!status.island}
+                aria-label={t(locale, "islandSize")}
+                onValueChange={([width]) => {
+                  setIslandDraft(width);
+                  run(() => boardbeat.setIslandWidth(width));
+                }}
+                onValueCommit={() => setIslandDraft(null)}
+              />
+              <span
+                className={cn(
+                  "shrink-0 font-mono text-xs font-semibold tabular-nums",
+                  !status.island && "text-muted-foreground",
+                )}
+              >
+                {islandSize.width}×{islandSize.height}
+              </span>
+            </span>
+          </SettingsRow>
+          <SelectSetting
+            label={t(locale, "islandStyle")}
+            value={status.islandStyle}
+            disabled={!status.island}
+            options={[
+              { value: "classic", label: t(locale, "islandStyleClassic") },
+              { value: "frost", label: t(locale, "islandStyleFrost") },
+            ]}
+            onChange={(style) => {
+              if (style === "classic" || style === "frost") {
+                run(() => boardbeat.setIslandStyle(style));
+              }
+            }}
+          />
           <ThemeSetting locale={locale} />
           <LanguageSetting
             locale={locale}

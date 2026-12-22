@@ -24,10 +24,11 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 use engine::{AudioStatus, AutoPause, Command, EngineHandle, PreviewEdge};
 use i18n::{Locale, LocalePreference, messages};
-use settings::{DEFAULT_PACK, OutputDevice, Settings, SettingsFile, clamp_volume};
+use settings::{DEFAULT_PACK, IslandStyle, IslandWidth, OutputDevice, Settings, SettingsFile, clamp_volume};
 use update::UpdateState;
 
 const SOUNDS_RESOURCE: &str = "sounds";
+const ISLAND_CHANGED: &str = "boardbeat://island-changed";
 const PACK_MENU_PREFIX: &str = "pack:";
 const VOLUME_MENU_PREFIX: &str = "volume:";
 const UPDATE_MENU_ID: &str = "update";
@@ -89,6 +90,8 @@ struct Status {
     media_active: Option<bool>,
     media_available: bool,
     island: bool,
+    island_width: IslandWidth,
+    island_style: IslandStyle,
     volume: f32,
     autostart: bool,
     pack: PackInfo,
@@ -117,6 +120,8 @@ impl AppState {
             media_active: engine.media_active,
             media_available: self.media_available,
             island: settings.island,
+            island_width: settings.island_width,
+            island_style: settings.island_style,
             volume: settings.volume,
             autostart: *self.autostart.lock().unwrap(),
             pack: self.pack(&settings.pack).info.clone(),
@@ -345,8 +350,33 @@ fn set_pause_on_media(state: State<'_, AppState>, enabled: bool) -> Status {
 fn set_island(app: AppHandle, state: State<'_, AppState>, island: bool) -> Status {
     state.update_settings(|s| s.island = island);
     if !island && let Some(window) = app.get_webview_window("island") {
+        surface::clear_cards(&window);
         let _ = window.hide();
     }
+    state.status()
+}
+
+#[derive(Clone, Serialize)]
+struct IslandLook {
+    width: IslandWidth,
+    style: IslandStyle,
+}
+
+/// The widget otherwise reads its settings only when a key is struck.
+fn restyle_island(app: &AppHandle, settings: &Settings) {
+    let look = IslandLook { width: settings.island_width, style: settings.island_style };
+    let _ = app.emit_to("island", ISLAND_CHANGED, look);
+}
+
+#[tauri::command]
+fn set_island_width(app: AppHandle, state: State<'_, AppState>, width: IslandWidth) -> Status {
+    restyle_island(&app, &state.update_settings(|s| s.island_width = width));
+    state.status()
+}
+
+#[tauri::command]
+fn set_island_style(app: AppHandle, state: State<'_, AppState>, style: IslandStyle) -> Status {
+    restyle_island(&app, &state.update_settings(|s| s.island_style = style));
     state.status()
 }
 
@@ -471,7 +501,7 @@ fn over_tray_icon(app: &AppHandle) -> bool {
 fn dismiss_tray(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("tray") {
         let _ = window.emit_to("tray", "tray-close", ());
-        surface::hide_tray(&window);
+        surface::clear_cards(&window);
         let _ = window.hide();
     }
 }
@@ -700,6 +730,8 @@ pub fn run() {
             set_pause_on_mic,
             set_pause_on_media,
             set_island,
+            set_island_width,
+            set_island_style,
             arm_island,
             set_autostart,
             set_pack,

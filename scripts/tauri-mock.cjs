@@ -35,6 +35,8 @@ function mockOptions(overrides = {}) {
     pack: packs[0]?.id ?? "mx-blue",
     paused: false,
     island: true,
+    islandWidth: 360,
+    islandStyle: "classic",
     volume: 0.6,
     autostart: false,
     locale: "zh-CN",
