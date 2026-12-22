@@ -32,7 +32,7 @@ export function SettingsSheet({
         </Button>
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-slate-950/25 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0" />
+        <Dialog.Overlay className="fixed inset-0 bg-(--frost-scrim) motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0" />
         <Dialog.Content
           aria-describedby={undefined}
           onEscapeKeyDown={(event) => {
@@ -45,7 +45,7 @@ export function SettingsSheet({
             event.preventDefault();
             close.click();
           }}
-          className="settings-sheet fixed inset-y-0 right-0 flex w-[min(360px,100%)] flex-col border-l bg-background text-foreground shadow-xl select-none motion-safe:duration-200 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:slide-out-to-right motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:slide-in-from-right"
+          className="settings-sheet fixed inset-y-0 right-0 flex w-[min(360px,100%)] flex-col frost-raised border-l border-(--frost-stroke) text-foreground shadow-xl select-none motion-safe:duration-200 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:slide-out-to-right motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:slide-in-from-right"
         >
           <div className="flex items-center justify-between gap-4 border-b py-3 pr-3 pl-5">
             <Dialog.Title className="text-lg font-semibold">{title}</Dialog.Title>

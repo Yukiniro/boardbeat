@@ -4,6 +4,7 @@ mod i18n;
 mod macos_menu;
 mod microphone;
 mod settings;
+mod surface;
 mod update;
 
 use std::sync::{Arc, Mutex};
@@ -451,6 +452,7 @@ fn over_tray_icon(app: &AppHandle) -> bool {
 fn dismiss_tray(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("tray") {
         let _ = window.emit_to("tray", "tray-close", ());
+        surface::hide_tray(&window);
         let _ = window.hide();
     }
 }
@@ -490,10 +492,11 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let (update, resuming_update) = update::startup_state(app.handle(), &config_dir);
     let settings_file = SettingsFile::new(&config_dir);
     let settings = settings_file.load();
-    if let Some(window) = app.get_webview_window("main")
-        && let Err(error) = restore_window_size(&window, settings.window_size)
-    {
-        eprintln!("Could not restore window size: {error}");
+    if let Some(window) = app.get_webview_window("main") {
+        if let Err(error) = restore_window_size(&window, settings.window_size) {
+            eprintln!("Could not restore window size: {error}");
+        }
+        surface::prepare(&window);
     }
     let pack = packs.iter().find(|p| p.info.id == settings.pack).unwrap_or(&packs[0]);
     let output_device = settings.output_device.as_ref().map(|device| device.id.clone());
@@ -682,6 +685,7 @@ pub fn run() {
             update::install_update,
             update::open_update,
             restart_app,
+            surface::set_window_surface,
         ])
         .build(tauri::generate_context!())
         .expect("error while building BoardBeat")

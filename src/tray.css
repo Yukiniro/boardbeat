@@ -1,16 +1,9 @@
 body {
   background: transparent;
   overflow: hidden;
-  color: #fafbff;
-  font:
-    15px/1.3 -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    "PingFang SC",
-    "Microsoft YaHei UI",
-    sans-serif;
+  font-size: 15px;
+  line-height: 1.3;
   user-select: none;
-  --control: #1677fb;
 }
 .tray-stage {
   display: flex;
@@ -22,14 +15,11 @@ body {
   justify-content: flex-end;
 }
 .tray-panel {
-  color-scheme: dark;
   outline: none;
-  border-radius: 17px;
-  background: rgba(29, 36, 62, 0.95);
-  border: 1px solid #ffffff6b;
-  box-shadow:
-    0 4px 10px #0004,
-    inset 0 0 0 1px #0002;
+  border-radius: var(--radius-flyout);
+  background: var(--frost-fill);
+  border: 1px solid var(--frost-stroke);
+  box-shadow: var(--frost-shadow-flyout);
   padding: 0 18px;
   width: 320px;
   max-width: 100%;
@@ -48,7 +38,7 @@ body {
   font-weight: 400;
 }
 .tray-panel button:focus-visible {
-  outline: 2px solid #93c0ff;
+  outline: 2px solid var(--control);
   outline-offset: -2px;
 }
 .tray-panel svg {
@@ -67,23 +57,7 @@ body {
   height: 39px;
 }
 .tray-panel [data-slot="switch"] {
-  width: 38px;
-  height: 21px;
-  padding: 1px;
-  background: #676e85;
   margin-left: auto;
-}
-.tray-panel [data-slot="switch"][data-state="checked"] {
-  background: var(--control);
-}
-.tray-panel [data-slot="switch-thumb"] {
-  width: 17px;
-  height: 17px;
-  background: white;
-  box-shadow: 0 1px 3px #0003;
-}
-.tray-panel [data-state="checked"] > [data-slot="switch-thumb"] {
-  translate: 17px 0;
 }
 .tray-panel header [data-slot="switch"] {
   width: 50px;
@@ -100,7 +74,7 @@ body {
 .tray-tones,
 .tray-options,
 .tray-panel footer {
-  border-top: 1px solid #d2dcff52;
+  border-top: 1px solid var(--border);
 }
 .tray-volume {
   padding: 12px 4px 13px;
@@ -113,19 +87,6 @@ body {
 }
 .tray-volume > div + div {
   margin-top: 8px;
-}
-.tray-volume [data-slot="slider-track"] {
-  height: 6px;
-  background: #777f9b;
-}
-.tray-volume [data-slot="slider-range"] {
-  background: var(--control);
-}
-.tray-volume [data-slot="slider-thumb"] {
-  width: 18px;
-  height: 18px;
-  border: none;
-  box-shadow: 0 1px 4px #0005;
 }
 .tray-tones {
   padding: 11px 0;
@@ -148,6 +109,7 @@ body {
 }
 .tone-trigger svg:last-child {
   margin-left: auto;
+  color: var(--muted-foreground);
 }
 [data-left="true"] .tone-trigger svg:last-child {
   transform: rotate(180deg);
@@ -156,12 +118,14 @@ body {
   width: 39px;
   height: 39px;
   object-fit: contain;
-  filter: drop-shadow(0 2px 2px #0005);
+  filter: drop-shadow(0 2px 2px #0003);
 }
 .tone-trigger[aria-expanded="true"],
 .tone-trigger:hover,
+.tray-options label:hover,
+.tray-pack:hover,
 .tray-panel footer button:hover {
-  background: #204db7;
+  background: var(--frost-hover);
 }
 .tray-options {
   padding: 12px 0;
@@ -169,18 +133,17 @@ body {
 .tray-options label {
   height: 35px;
 }
-.tray-options label:hover,
-.tray-pack:hover {
-  background: #ffffff12;
-}
 .tray-panel footer {
   padding: 9px 0 12px;
 }
 .tray-panel [role="status"] {
   font-size: 13px;
-  color: #ffd299;
+  color: var(--warning);
   padding-bottom: 10px;
   overflow-wrap: anywhere;
+}
+.tray-panel [role="status"][data-error] {
+  color: var(--destructive);
 }
 #packs {
   position: fixed;
@@ -188,8 +151,9 @@ body {
   left: 334px;
   padding: 7px;
   width: 230px;
-  border-radius: 15px;
-  background: rgba(34, 36, 54, 0.94);
+  border-radius: var(--radius-nested);
+  background: var(--frost-fill-raised);
+  box-shadow: var(--frost-shadow-nested);
   max-height: min(264px, calc(100vh - 20px));
 }
 [data-left="true"] #packs {
@@ -214,6 +178,7 @@ body {
 .tray-pack button:first-child svg {
   width: 17px;
   stroke-width: 3;
+  color: var(--control);
 }
 .tray-pack .tray-key {
   width: 35px;
@@ -239,7 +204,7 @@ body {
   stroke-width: 1.65;
 }
 .tray-play:hover:not(:disabled) {
-  color: #89bdff;
+  color: var(--control);
 }
 .tray-play:disabled {
   opacity: 0.45;
@@ -270,7 +235,7 @@ body {
 .tray-settings .tray-update {
   width: auto;
   gap: 5px;
-  color: #a4caff;
+  color: var(--muted-foreground);
   font-size: 12px;
 }
 .tray-settings .tray-update svg {

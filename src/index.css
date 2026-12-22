@@ -53,9 +53,24 @@
 :root {
   --background: #fbfcff;
   --control: #2567e6;
-  --surface: #eef1f6;
+  --surface: rgb(238 241 246 / 88%);
+  --surface-solid: #eef1f6;
+  --warning: #8a4b08;
+  --frost-fill: rgb(247 249 252 / 92%);
+  --frost-fill-raised: rgb(247 249 252 / 96%);
+  --frost-solid: #fbfcff;
+  --frost-stroke: rgb(26 30 38 / 12%);
+  --frost-hover: rgb(26 30 38 / 6%);
+  --frost-scrim: rgb(26 30 38 / 18%);
+  /* The tray window leaves 10px around its cards, so a longer shadow would be
+     cut into a visible box on light wallpapers. */
+  --frost-shadow-flyout: 0 4px 12px rgb(20 28 48 / 18%);
+  --frost-shadow-nested: 0 4px 12px rgb(20 28 48 / 24%);
+  --frost-blur: blur(20px);
+  --radius-flyout: 17px;
+  --radius-nested: 15px;
   --foreground: #1a1e26;
-  --card: oklch(1 0 0);
+  --card: var(--frost-solid);
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
@@ -64,7 +79,7 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: #606b80;
+  --muted-foreground: #5b6579;
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
@@ -90,9 +105,18 @@
 .dark {
   --background: #14171f;
   --control: #508cff;
-  --surface: #282e3c;
+  --surface: rgb(40 46 60 / 88%);
+  --surface-solid: #282e3c;
+  --warning: #ffd299;
+  --frost-fill: rgb(26 30 40 / 90%);
+  --frost-fill-raised: rgb(26 30 40 / 95%);
+  --frost-solid: #14171f;
+  --frost-stroke: rgb(255 255 255 / 12%);
+  --frost-hover: rgb(255 255 255 / 8%);
+  --frost-scrim: rgb(5 7 12 / 45%);
+  --frost-shadow-flyout: 0 4px 12px rgb(0 0 0 / 34%);
+  --frost-shadow-nested: 0 4px 12px rgb(0 0 0 / 42%);
   --foreground: #f5f7fe;
-  --card: oklch(0.205 0 0);
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
@@ -123,12 +147,23 @@
   --sidebar-ring: oklch(0.556 0 0);
 }
 
+/* Translucent fills only tint a system material. Without one (reduced
+   transparency, more contrast, Windows 10, Linux, a failed effect) every
+   surface is opaque. */
+:root:not([data-surface="frost"]) {
+  --surface: var(--surface-solid);
+  --frost-fill: var(--frost-solid);
+  --frost-fill-raised: var(--frost-solid);
+  --frost-blur: none;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply text-foreground;
+    background: var(--frost-fill);
   }
   html {
     @apply font-sans;
@@ -149,6 +184,19 @@ label[for] {
   outline: 2px solid var(--control);
   outline-offset: 2px;
 }
+.frost-raised {
+  background: var(--frost-fill-raised);
+  -webkit-backdrop-filter: var(--frost-blur);
+  backdrop-filter: var(--frost-blur);
+}
+/* A narrow window is almost all sheet, and the keyboard should not show
+   through behind its text. */
+@media (width < 400px) {
+  .settings-sheet {
+    --frost-fill-raised: var(--frost-solid);
+    --frost-blur: none;
+  }
+}
 .sound-window {
   --inset: 20px;
   position: relative;
@@ -166,22 +214,24 @@ label[for] {
 .sound-window:has(.settings-entry) {
   padding-bottom: 44px;
 }
-:is(.sound-window, .settings-sheet) [data-slot="switch"] {
+:is(.sound-window, .settings-sheet, .tray-panel) [data-slot="switch"] {
   width: 38px;
   height: 23px;
   padding: 1px;
   background: #969eae;
 }
-:is(.sound-window, .settings-sheet) [data-slot="switch"][data-state="checked"] {
+:is(.sound-window, .settings-sheet, .tray-panel) [data-slot="switch"][data-state="checked"] {
   background: var(--control);
 }
-:is(.sound-window, .settings-sheet) [data-slot="switch-thumb"] {
+:is(.sound-window, .settings-sheet, .tray-panel) [data-slot="switch-thumb"] {
   width: 19px;
   height: 19px;
   background: white;
   box-shadow: 0 1px 3px #0004;
 }
-:is(.sound-window, .settings-sheet) [data-state="checked"] > [data-slot="switch-thumb"] {
+:is(.sound-window, .settings-sheet, .tray-panel)
+  [data-state="checked"]
+  > [data-slot="switch-thumb"] {
   translate: 15px 0;
 }
 .issue {
@@ -315,20 +365,20 @@ label[for] {
 .volume-control svg {
   flex: none;
 }
-.volume-control [data-slot="slider-track"] {
+:is(.volume-control, .tray-volume) [data-slot="slider-track"] {
   height: 6px;
   background: #818ba54a;
 }
-.volume-control [data-slot="slider-range"] {
+:is(.volume-control, .tray-volume) [data-slot="slider-range"] {
   background: var(--control);
 }
-.volume-control [data-slot="slider-thumb"] {
+:is(.volume-control, .tray-volume) [data-slot="slider-thumb"] {
   width: 17px;
   height: 17px;
   border: none;
   box-shadow: 0 1px 4px #0004;
 }
-.volume-control [data-slot="slider-thumb"]:focus-visible {
+:is(.volume-control, .tray-volume) [data-slot="slider-thumb"]:focus-visible {
   outline: 2px solid var(--control);
   outline-offset: 2px;
 }

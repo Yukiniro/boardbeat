@@ -112,6 +112,7 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/render-keyboard.py
 ```bash
 pnpm run check:keyboard
 pnpm run check:update
+pnpm run check:frost
 ```
 
 同一条启动脚本也可以跑自己的 Playwright 脚本：
@@ -122,7 +123,7 @@ pnpm run playwright -- scripts/check-keyboard.cjs
 
 检查脚本用系统里的 Google Chrome（`channel: "chrome"`）。运行检查的机器需要能启动 `google-chrome`。
 
-页面脚本执行前注入 `scripts/tauri-mock.js`。它补上前端用到的 `window.__TAURI_INTERNALS__`：`invoke`、`transformCallback`、`unregisterCallback`、`convertFileSrc`，以及 `metadata.currentWindow` / `metadata.currentWebview`。`invoke` 覆盖 `src/lib/boardbeat.ts` 里的全部命令，以及 `listen` 走的 `plugin:event|*`、主题和桌面组件窗口走的 `plugin:window|*`。Node 一侧用 `scripts/tauri-mock.cjs` 的 `injectTauriMock(page, options)`，会先写入 `window.__BOARDBEAT_TAURI_MOCK__`，再注入这份脚本。`options` 可以改 `platform`、`packs`、`locale`、`island`、`windowLabel`、`outputDevices`、`outputDevice` 等。注入后，页面上可以用 `window.__boardbeatMock.emit("key-strike", "KeyA")` 模拟桌面组件收到的按键，用 `window.selectFromTray`、`window.setAudioState`、`window.setInputState` 改模拟状态。`window.setOutputDevices(devices)` 模拟插拔输出设备：传入系统此刻提供的设备列表。选定的设备不在列表里时，模拟的音频状态变为不可用。
+页面脚本执行前注入 `scripts/tauri-mock.js`。它补上前端用到的 `window.__TAURI_INTERNALS__`：`invoke`、`transformCallback`、`unregisterCallback`、`convertFileSrc`，以及 `metadata.currentWindow` / `metadata.currentWebview`。`invoke` 覆盖 `src/lib/boardbeat.ts` 里的全部命令，以及 `listen` 走的 `plugin:event|*`、主题和桌面组件窗口走的 `plugin:window|*`。Node 一侧用 `scripts/tauri-mock.cjs` 的 `injectTauriMock(page, options)`，会先写入 `window.__BOARDBEAT_TAURI_MOCK__`，再注入这份脚本。`options` 可以改 `platform`、`packs`、`locale`、`island`、`windowLabel`、`outputDevices`、`outputDevice` 等。`frost: true` 让 `set_window_surface` 回答系统材质已就位，页面改用半透明霜面；默认回答没有材质，页面用不透明底。注入后，页面上可以用 `window.__boardbeatMock.emit("key-strike", "KeyA")` 模拟桌面组件收到的按键，用 `window.selectFromTray`、`window.setAudioState`、`window.setInputState` 改模拟状态。`window.setOutputDevices(devices)` 模拟插拔输出设备：传入系统此刻提供的设备列表。选定的设备不在列表里时，模拟的音频状态变为不可用。
 
 ```js
 const { chromium } = require("playwright");
@@ -136,7 +137,7 @@ await page.goto("http://127.0.0.1:5391");
 
 桌面组件页面是 `http://127.0.0.1:5391/island.html`。注入时把 `windowLabel` 设成 `"island"`。
 
-`scripts/check-keyboard.cjs` 在浏览器里模拟 Tauri 接口，检查两种平台布局和七种窗口尺寸下的音色切换、设置面板、输出设备的选择与插拔、组合键、连击、失焦、鼠标试听和减少动态效果。`check:update` 还覆盖发现更新、稍后、进度、验签、安装、失败、重试、托盘入口、三种语言与深浅主题。可通过 `BOARDBEAT_TEST_URL` 和 `BOARDBEAT_UPDATE_SHOTS` 指定地址和截图目录。实际音频、系统级输入和替换安装仍要在原生应用里验证。
+`scripts/check-keyboard.cjs` 在浏览器里模拟 Tauri 接口，检查两种平台布局和七种窗口尺寸下的音色切换、设置面板、输出设备的选择与插拔、组合键、连击、失焦、鼠标试听和减少动态效果。`check:update` 还覆盖发现更新、稍后、进度、验签、安装、失败、重试、托盘入口、三种语言与深浅主题。`check:frost` 检查设置窗口、设置抽屉、下拉菜单、详情对话框和托盘在有无系统材质、深浅外观、减少透明度和增强对比度下的底色，托盘交给原生侧的卡片位置和圆角，以及托盘跟着设置窗口切换外观。截图放在 `out/frost-ui`，可用 `BOARDBEAT_FROST_SHOTS` 改目录。浏览器里看不到系统材质本身。可通过 `BOARDBEAT_TEST_URL` 和 `BOARDBEAT_UPDATE_SHOTS` 指定地址和截图目录。实际音频、系统级输入和替换安装仍要在原生应用里验证。
 
 ## 实机验收清单
 
@@ -155,6 +156,10 @@ await page.goto("http://127.0.0.1:5391");
 - 拔掉选定的设备，几秒内出现「找不到可用的音频输出」，设置里显示「未连接」，声音不会改从其他设备出来。接回后 3 秒左右恢复，不用重启
 - 选定的设备重启应用后仍然生效。改回「跟随系统」后，又会跟随系统默认输出
 - 选定设备后，首次按键和连续打字的延迟和跟随系统时一样
+- 设置窗口透出模糊后的桌面，标题栏和内容区是一整块。Windows 11 是 Mica，Windows 10 是不透明浅色底。窗口第一次出现时没有白闪或空白
+- 托盘的主卡片和展开的音色列表各自模糊桌面，两张卡片之间和四周仍是清晰的桌面。打开、收起、展开和关闭时，模糊区域跟着卡片，不残留
+- 打开 macOS「降低透明度」或「增加对比度」、Windows「透明效果」关闭或高对比度后，切回应用，设置窗口和托盘都是不透明底
+- 在设置里切换深浅外观，已打开的托盘跟着变
 
 ## 持续集成与发布
 
