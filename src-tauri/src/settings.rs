@@ -1,11 +1,19 @@
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use tauri::LogicalSize;
 
 use crate::i18n::LocalePreference;
 
 pub const DEFAULT_PACK: &str = "mx-blue";
+
+/// An output the user picked. The name is kept so the choice can still be
+/// shown while the device is unplugged.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OutputDevice {
+    pub id: String,
+    pub name: String,
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -16,6 +24,9 @@ pub struct Settings {
     pub island: bool,
     pub pack: String,
     pub locale: LocalePreference,
+    /// `None` follows the system default output.
+    #[serde(deserialize_with = "output_device_or_system", skip_serializing_if = "Option::is_none")]
+    pub output_device: Option<OutputDevice>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window_size: Option<LogicalSize<u32>>,
 }
@@ -29,9 +40,16 @@ impl Default for Settings {
             island: true,
             pack: DEFAULT_PACK.to_owned(),
             locale: LocalePreference::System,
+            output_device: None,
             window_size: None,
         }
     }
+}
+
+/// A malformed entry follows the system instead of discarding every other setting.
+fn output_device_or_system<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<OutputDevice>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value::<OutputDevice>(value).ok().filter(|device| !device.id.is_empty()))
 }
 
 pub struct SettingsFile {
@@ -52,13 +70,14 @@ impl SettingsFile {
         Settings { volume: clamp_volume(settings.volume), ..settings }
     }
 
-    pub fn save(&self, settings: &Settings) {
+    pub fn save(&self, settings: &Settings) -> std::io::Result<()> {
         if let Some(dir) = self.path.parent() {
-            let _ = std::fs::create_dir_all(dir);
+            std::fs::create_dir_all(dir)?;
         }
-        if let Ok(json) = serde_json::to_vec_pretty(settings) {
-            let _ = std::fs::write(&self.path, json);
-        }
+        // Leave the previous file intact if the disk fills up during an update.
+        let staged = self.path.with_extension("tmp");
+        std::fs::write(&staged, serde_json::to_vec_pretty(settings)?)?;
+        std::fs::rename(staged, &self.path)
     }
 }
 
@@ -91,7 +110,50 @@ mod tests {
         assert!(settings.island);
         assert!(!settings.pause_on_mic);
         assert_eq!(settings.locale, LocalePreference::System);
+        assert_eq!(settings.output_device, None);
         assert_eq!(settings.window_size, None);
+    }
+
+    #[test]
+    fn failed_save_keeps_the_last_good_settings() {
+        let dir = temp_dir("save-failure");
+        let file = SettingsFile::new(&dir);
+        file.save(&Settings { volume: 0.25, ..Settings::default() }).unwrap();
+        std::fs::create_dir(dir.join("settings.tmp")).unwrap();
+        assert!(file.save(&Settings::default()).is_err());
+        assert_eq!(file.load().volume, 0.25);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_picked_output_device_round_trips() {
+        let dir = temp_dir("output-device");
+        let file = SettingsFile::new(&dir);
+        let device = OutputDevice { id: "wasapi:{0.0.0.00000000}.{a1}".into(), name: "Speakers (USB Audio)".into() };
+        file.save(&Settings { output_device: Some(device.clone()), ..Settings::default() }).unwrap();
+        assert_eq!(file.load().output_device, Some(device));
+        file.save(&Settings::default()).unwrap();
+        let json = std::fs::read_to_string(dir.join("settings.json")).unwrap();
+        assert!(!json.contains("outputDevice"), "{json}");
+        assert_eq!(file.load().output_device, None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_malformed_output_device_follows_the_system_and_keeps_the_rest() {
+        let malformed = [
+            "null",
+            "3",
+            r#""coreaudio:BuiltInSpeakerDevice""#,
+            r#"{ "id": "", "name": "Gone" }"#,
+            r#"{ "name": "No id" }"#,
+        ];
+        for device in malformed {
+            let json = format!(r#"{{ "pack": "mx-red", "volume": 0.2, "outputDevice": {device} }}"#);
+            let settings = load("bad-output-device", &json);
+            assert_eq!(settings.output_device, None, "{device}");
+            assert_eq!((settings.pack.as_str(), settings.volume), ("mx-red", 0.2), "{device}");
+        }
     }
 
     #[test]
@@ -99,7 +161,7 @@ mod tests {
         let dir = temp_dir("window-size");
         let file = SettingsFile::new(&dir);
         let size = Some(LogicalSize::new(1152, 540));
-        file.save(&Settings { window_size: size, pause_on_mic: true, ..Settings::default() });
+        file.save(&Settings { window_size: size, pause_on_mic: true, ..Settings::default() }).unwrap();
         assert!(file.load().pause_on_mic);
         assert_eq!(file.load().window_size, size);
         std::fs::remove_dir_all(&dir).unwrap();
@@ -118,7 +180,7 @@ mod tests {
     fn a_saved_locale_loads_back() {
         let dir = temp_dir("saved-locale");
         let file = SettingsFile::new(&dir);
-        file.save(&Settings { locale: LocalePreference::Fixed(Locale::En), ..Settings::default() });
+        file.save(&Settings { locale: LocalePreference::Fixed(Locale::En), ..Settings::default() }).unwrap();
         assert_eq!(file.load().locale, LocalePreference::Fixed(Locale::En));
         std::fs::remove_dir_all(&dir).unwrap();
     }

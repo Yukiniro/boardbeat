@@ -11,6 +11,7 @@ jobs:
   release:
     permissions:
       contents: write
+      actions: write
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -28,9 +29,34 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: release accumulated changesets
+        id: release
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           pnpm release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: start the tag build
+        if: steps.release.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unexpected release tag"
+            exit 1
+          fi
+          if ! existing="$(gh run list --workflow build.yml --branch "$TAG" --limit 1 --json databaseId --jq 'length')"; then
+            echo "::error::$TAG is on the remote, but build.yml runs could not be listed. Run build.yml for $TAG. Do not run release again to bump the version."
+            exit 1
+          fi
+          if [ "$existing" != "0" ]; then
+            echo "build.yml already has a run for $TAG"
+            exit 0
+          fi
+          if ! gh workflow run build.yml --ref "$TAG"; then
+            echo "::error::$TAG is on the remote, but build.yml was not dispatched. Run build.yml for $TAG. Do not run release again to bump the version."
+            exit 1
+          fi
+          echo "dispatched build.yml for $TAG"

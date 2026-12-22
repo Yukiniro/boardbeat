@@ -1,23 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import {
-  CircleArrowUpIcon,
   KeyboardIcon,
   LoaderCircleIcon,
   ShieldAlertIcon,
-  SlidersHorizontalIcon,
   Volume2Icon,
   VolumeXIcon,
 } from "lucide-react";
 
+import { AboutUpdate } from "@/components/about-update";
 import { Keyboard } from "@/components/keyboard";
+import { OutputDeviceSetting } from "@/components/output-device-setting";
 import { PanelDialog } from "@/components/panel-dialog";
+import { SettingsGroup, SettingsRow, SettingsSheet } from "@/components/settings-sheet";
 import { SoundPicker } from "@/components/sound-picker";
 import { LanguageSetting, ThemeSetting } from "@/components/theme-setting";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { boardbeat, type Status } from "@/lib/boardbeat";
+import { boardbeat, type OutputDevice, type Status } from "@/lib/boardbeat";
 import { initialLocale, t } from "@/lib/i18n";
 
 const POLL_MS = 1000;
@@ -32,12 +34,26 @@ export default function App() {
   const [status, setStatus] = useState<Status | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [volume, setVolume] = useState<number | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const dragging = useRef(false);
+  const focusAbout = useRef(false);
   const locale = status?.locale ?? initialLocale(navigator.language);
+  const loaded = status !== null;
 
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    const openSettings = (event: KeyboardEvent) => {
+      if (event.key !== "," || !(event.ctrlKey || event.metaKey)) return;
+      event.preventDefault();
+      setSettingsOpen(true);
+    };
+    window.addEventListener("keydown", openSettings);
+    return () => window.removeEventListener("keydown", openSettings);
+  }, [loaded]);
 
   const apply = useCallback((next: Status) => {
     if (next.paused || (next.pauseOnMic && next.micActive !== false)) dragging.current = false;
@@ -58,8 +74,27 @@ export default function App() {
     const tick = () => run(boardbeat.status);
     tick();
     const id = window.setInterval(tick, POLL_MS);
-    return () => window.clearInterval(id);
+    const stop = listen("boardbeat://update-changed", tick);
+    return () => {
+      window.clearInterval(id);
+      void stop.then((unlisten) => unlisten()).catch(() => undefined);
+    };
   }, [run]);
+
+  useEffect(() => {
+    const stop = listen("boardbeat://updates", () => {
+      focusAbout.current = true;
+      setSettingsOpen(true);
+      const about = document.getElementById("settings-about");
+      if (!about) return;
+      focusAbout.current = false;
+      about.scrollIntoView({ block: "nearest" });
+      about.focus();
+    });
+    return () => {
+      void stop.then((unlisten) => unlisten()).catch(() => undefined);
+    };
+  }, []);
 
   if (!status) {
     return (
@@ -81,7 +116,9 @@ export default function App() {
             </>
           )}
         </div>
-        <ThemeSetting locale={locale} />
+        <SettingsGroup>
+          <ThemeSetting locale={locale} />
+        </SettingsGroup>
       </Shell>
     );
   }
@@ -99,76 +136,18 @@ export default function App() {
       if (!micPaused) await boardbeat.preview("KeyG", "tap");
     });
 
+  const selectOutput = (device: OutputDevice | null) =>
+    run(async () => {
+      apply(await boardbeat.setOutputDevice(device));
+      if (!micPaused) await boardbeat.preview("KeyG", "tap");
+    });
+
   return (
     <Shell>
       <div className="sound-controls">
         <div>
-          <header className="flex items-center gap-4">
-            <label htmlFor="sound-enabled" className="mr-auto text-[15px] font-semibold">
-              {t(locale, "sound")}
-            </label>
-            <PanelDialog
-              locale={locale}
-              title={t(locale, "preferences")}
-              trigger={
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  title={t(locale, "preferences")}
-                  aria-label={t(locale, "preferences")}
-                  className="text-muted-foreground"
-                >
-                  <SlidersHorizontalIcon className="size-[18px]" />
-                </Button>
-              }
-            >
-              {status.update && (
-                <Button onClick={() => run(boardbeat.openUpdate)}>
-                  <CircleArrowUpIcon data-icon="inline-start" />
-                  {t(locale, "updateTo").replace("{version}", status.update.version)}
-                </Button>
-              )}
-              <label className="flex items-center justify-between gap-4">
-                <span className="text-sm font-medium">{t(locale, "launchAtLogin")}</span>
-                <Switch
-                  checked={status.autostart}
-                  onCheckedChange={(on) => run(() => boardbeat.setAutostart(on))}
-                  aria-label={t(locale, "launchAtLogin")}
-                />
-              </label>
-
-              <label className="flex items-center justify-between gap-4">
-                <span className="text-sm font-medium">{t(locale, "desktopIsland")}</span>
-                <Switch
-                  checked={status.island}
-                  onCheckedChange={(on) => run(() => boardbeat.setIsland(on))}
-                  aria-label={t(locale, "desktopIsland")}
-                />
-              </label>
-
-              {(status.platform === "macos" || status.platform === "windows") && (
-                <label className="flex items-center justify-between gap-4">
-                  <span className="text-sm font-medium">{t(locale, "pauseOnMic")}</span>
-                  <Switch
-                    checked={status.pauseOnMic}
-                    onCheckedChange={(on) => run(() => boardbeat.setPauseOnMic(on))}
-                    aria-label={t(locale, "pauseOnMic")}
-                  />
-                </label>
-              )}
-              <ThemeSetting locale={locale} />
-              <LanguageSetting
-                locale={locale}
-                preference={status.localePreference}
-                onChange={(preference) => run(() => boardbeat.setLocale(preference))}
-              />
-            </PanelDialog>
-            <Switch
-              id="sound-enabled"
-              checked={enabled}
-              onCheckedChange={(on) => run(() => boardbeat.setPaused(!on))}
-              aria-label={t(locale, "soundSwitch")}
-            />
+          <header>
+            <p className="text-[15px] font-semibold">{t(locale, "sound")}</p>
           </header>
           {issue && (
             <PanelDialog
@@ -190,7 +169,12 @@ export default function App() {
                   <VolumeXIcon />
                   <AlertTitle>{t(locale, "noAudio")}</AlertTitle>
                   <AlertDescription>
-                    {t(locale, "noAudioDetail")}
+                    {status.outputDevice
+                      ? t(locale, "outputDeviceUnavailable").replace(
+                          "{name}",
+                          status.outputDevice.name,
+                        )
+                      : t(locale, "noAudioDetail")}
                     <span className="block text-xs opacity-80">{status.audio.message}</span>
                   </AlertDescription>
                 </Alert>
@@ -250,6 +234,68 @@ export default function App() {
           onError={setError}
         />
       </section>
+      <SettingsSheet locale={locale} open={settingsOpen} onOpenChange={setSettingsOpen}>
+        <SettingsGroup title={t(locale, "settingsGeneral")}>
+          <SettingsRow label={t(locale, "sound")}>
+            <Switch
+              checked={enabled}
+              onCheckedChange={(on) => run(() => boardbeat.setPaused(!on))}
+              aria-label={t(locale, "soundSwitch")}
+            />
+          </SettingsRow>
+          <SettingsRow label={t(locale, "launchAtLogin")}>
+            <Switch
+              checked={status.autostart}
+              onCheckedChange={(on) => run(() => boardbeat.setAutostart(on))}
+              aria-label={t(locale, "launchAtLogin")}
+            />
+          </SettingsRow>
+          <SettingsRow label={t(locale, "desktopIsland")}>
+            <Switch
+              checked={status.island}
+              onCheckedChange={(on) => run(() => boardbeat.setIsland(on))}
+              aria-label={t(locale, "desktopIsland")}
+            />
+          </SettingsRow>
+          <ThemeSetting locale={locale} />
+          <LanguageSetting
+            locale={locale}
+            preference={status.localePreference}
+            onChange={(preference) => run(() => boardbeat.setLocale(preference))}
+          />
+        </SettingsGroup>
+        <SettingsGroup title={t(locale, "settingsSound")}>
+          {(status.platform === "macos" || status.platform === "windows") && (
+            <SettingsRow label={t(locale, "pauseOnMic")}>
+              <Switch
+                checked={status.pauseOnMic}
+                onCheckedChange={(on) => run(() => boardbeat.setPauseOnMic(on))}
+                aria-label={t(locale, "pauseOnMic")}
+              />
+            </SettingsRow>
+          )}
+          <OutputDeviceSetting
+            locale={locale}
+            selected={status.outputDevice}
+            onChange={selectOutput}
+            onError={setError}
+          />
+        </SettingsGroup>
+        <SettingsGroup title={t(locale, "settingsAbout")}>
+          <AboutUpdate
+            locale={locale}
+            status={status}
+            onStatus={apply}
+            onLater={() => setSettingsOpen(false)}
+            sectionRef={(node) => {
+              if (!node || !focusAbout.current) return;
+              focusAbout.current = false;
+              node.scrollIntoView({ block: "nearest" });
+              node.focus();
+            }}
+          />
+        </SettingsGroup>
+      </SettingsSheet>
     </Shell>
   );
 }

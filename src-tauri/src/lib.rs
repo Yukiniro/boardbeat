@@ -20,15 +20,13 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 use engine::{AudioStatus, Command, EngineHandle, PreviewEdge};
 use i18n::{Locale, LocalePreference, messages};
-use settings::{DEFAULT_PACK, Settings, SettingsFile, clamp_volume};
-use update::UpdateNotice;
+use settings::{DEFAULT_PACK, OutputDevice, Settings, SettingsFile, clamp_volume};
+use update::UpdateState;
 
 const SOUNDS_RESOURCE: &str = "sounds";
 const PACK_MENU_PREFIX: &str = "pack:";
 const VOLUME_MENU_PREFIX: &str = "volume:";
 const UPDATE_MENU_ID: &str = "update";
-const LATEST_RELEASE_API: &str = "https://api.github.com/repos/Yukiniro/boardbeat/releases/latest";
-const UPDATE_CHECK_TIMEOUT: Duration = Duration::from_secs(8);
 const PERMISSION_POLL: Duration = Duration::from_millis(1500);
 /// Passed by the login item, so a launch at login stays in the tray.
 const AUTOSTART_ARG: &str = "--autostart";
@@ -49,7 +47,7 @@ struct Input {
 
 struct Tray {
     icon: TrayIcon<Wry>,
-    menu: Menu<Wry>,
+    update: MenuItem<Wry>,
     pause: MenuItem<Wry>,
     volume_menu: Submenu<Wry>,
     volume_items: Vec<CheckMenuItem<Wry>>,
@@ -68,7 +66,7 @@ struct AppState {
     system_locale: Option<String>,
     input: Mutex<Input>,
     autostart: Mutex<bool>,
-    update: Mutex<Option<UpdateNotice>>,
+    update: Mutex<UpdateState>,
     tray: Tray,
 }
 
@@ -88,7 +86,9 @@ struct Status {
     packs: Vec<PackInfo>,
     locale: Locale,
     locale_preference: LocalePreference,
-    update: Option<UpdateNotice>,
+    output_device: Option<OutputDevice>,
+    version: String,
+    update: UpdateState,
     stats: TrackerStats,
     voices_played: u64,
 }
@@ -111,6 +111,8 @@ impl AppState {
             packs: self.packs.iter().map(|p| p.info.clone()).collect(),
             locale: i18n::resolve(settings.locale, self.system_locale.as_deref()),
             locale_preference: settings.locale,
+            output_device: settings.output_device,
+            version: self.tray.icon.app_handle().package_info().version.to_string(),
             update: self.update.lock().unwrap().clone(),
             stats: engine.stats,
             voices_played: engine.voices_played,
@@ -138,13 +140,7 @@ impl AppState {
             let _ = item.set_text(pack_label(locale, &pack.info));
         }
         let _ = tray.open.set_text(&text.open_app_settings);
-        let update = self.update.lock().unwrap().clone();
-        if let Some(notice) = update
-            && let Some(kind) = tray.menu.get(UPDATE_MENU_ID)
-            && let Some(item) = kind.as_menuitem()
-        {
-            let _ = item.set_text(update_label(locale, &notice.version));
-        }
+        self.refresh_update_menu();
         let _ = tray.quit.set_text(&text.quit);
         #[cfg(target_os = "macos")]
         if let Err(error) = macos_menu::install(tray.icon.app_handle(), text) {
@@ -155,7 +151,9 @@ impl AppState {
     fn update_settings(&self, change: impl FnOnce(&mut Settings)) -> Settings {
         let mut settings = self.settings.lock().unwrap();
         change(&mut settings);
-        self.settings_file.save(&settings);
+        if let Err(error) = self.settings_file.save(&settings) {
+            eprintln!("Could not save settings: {error}");
+        }
         settings.clone()
     }
 
@@ -164,6 +162,15 @@ impl AppState {
         if let Some(size) = self.pending_size.lock().unwrap().take() {
             self.update_settings(|settings| settings.window_size = Some(size));
         }
+    }
+
+    fn flush_for_update(&self) -> std::io::Result<()> {
+        let size = self.pending_size.lock().unwrap().take();
+        let mut settings = self.settings.lock().unwrap();
+        if size.is_some() {
+            settings.window_size = size;
+        }
+        self.settings_file.save(&settings)
     }
 
     /// The pack with this id, or the first pack when the id is unknown
@@ -201,30 +208,6 @@ impl AppState {
         self.update_settings(|s| s.paused = paused);
         self.engine.send(Command::SetPaused(paused));
         let _ = self.tray.pause.set_text(pause_label(self.locale(), paused));
-    }
-
-    fn show_update(&self, notice: UpdateNotice) -> tauri::Result<()> {
-        let label = update_label(self.locale(), &notice.version);
-        *self.update.lock().unwrap() = Some(notice);
-        let tray = &self.tray;
-        let item = MenuItem::with_id(tray.icon.app_handle(), UPDATE_MENU_ID, label, true, None::<&str>)?;
-        let after_open = tray.menu.items()?.iter().position(|entry| entry.id() == tray.open.id()).map_or(0, |i| i + 1);
-        tray.menu.insert(&item, after_open)
-    }
-
-    /// Opens the stored release page only, so the webview cannot choose the URL.
-    fn open_update(&self) -> Result<(), String> {
-        let page = self.update.lock().unwrap().as_ref().map(|notice| notice.page.clone());
-        let page = page.ok_or("No newer release is available")?;
-        // Spawned directly: `cmd /C start` would let cmd reinterpret the URL.
-        let program = if cfg!(target_os = "macos") {
-            "open"
-        } else if cfg!(windows) {
-            "explorer"
-        } else {
-            "xdg-open"
-        };
-        std::process::Command::new(program).arg(page).spawn().map(|_| ()).map_err(|e| e.to_string())
     }
 
     /// Starts observing the keyboard if it is not already running. Safe to
@@ -314,17 +297,6 @@ fn load_packs(dir: &std::path::Path) -> Result<Vec<Arc<Soundpack>>, Box<dyn std:
     Ok(packs)
 }
 
-fn fetch_latest_release(current: &str) -> reqwest::Result<serde_json::Value> {
-    reqwest::blocking::Client::builder()
-        .user_agent(format!("BoardBeat/{current}"))
-        .timeout(UPDATE_CHECK_TIMEOUT)
-        .build()?
-        .get(LATEST_RELEASE_API)
-        .send()?
-        .error_for_status()?
-        .json()
-}
-
 #[tauri::command]
 fn get_status(state: State<'_, AppState>) -> Status {
     state.status()
@@ -386,6 +358,20 @@ fn set_locale(state: State<'_, AppState>, preference: LocalePreference) -> Statu
     state.status()
 }
 
+#[tauri::command(async)]
+fn list_output_devices() -> Vec<OutputDevice> {
+    engine::output_devices()
+}
+
+#[tauri::command]
+fn set_output_device(state: State<'_, AppState>, device: Option<OutputDevice>) -> Status {
+    let device = device.filter(|device| !device.id.is_empty());
+    let id = device.as_ref().map(|device| device.id.clone());
+    state.update_settings(|s| s.output_device = device);
+    state.engine.send(Command::SetOutputDevice(id));
+    state.status()
+}
+
 #[tauri::command]
 fn preview(state: State<'_, AppState>, key: PhysicalKey, edge: PreviewEdge, pack: Option<String>) -> Result<(), String> {
     let pack = pack.map(|id| {
@@ -396,8 +382,11 @@ fn preview(state: State<'_, AppState>, key: PhysicalKey, edge: PreviewEdge, pack
 }
 
 #[tauri::command]
-fn open_settings(app: AppHandle) {
+fn open_settings(app: AppHandle, updates: bool) {
     show_settings(&app);
+    if updates {
+        let _ = app.emit_to("main", "boardbeat://updates", ());
+    }
 }
 
 #[tauri::command]
@@ -445,13 +434,10 @@ fn open_input_settings(state: State<'_, AppState>) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn open_update(state: State<'_, AppState>) -> Result<(), String> {
-    state.open_update()
-}
-
-#[tauri::command]
 fn restart_app(app: AppHandle) {
-    app.restart();
+    if !app.state::<AppState>().update.lock().unwrap().installing() {
+        app.request_restart();
+    }
 }
 
 fn over_tray_icon(app: &AppHandle) -> bool {
@@ -500,7 +486,9 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
     let packs = load_packs(&app.path().resolve(SOUNDS_RESOURCE, BaseDirectory::Resource)?)?;
-    let settings_file = SettingsFile::new(&app.path().app_config_dir()?);
+    let config_dir = app.path().app_config_dir()?;
+    let (update, resuming_update) = update::startup_state(app.handle(), &config_dir);
+    let settings_file = SettingsFile::new(&config_dir);
     let settings = settings_file.load();
     if let Some(window) = app.get_webview_window("main")
         && let Err(error) = restore_window_size(&window, settings.window_size)
@@ -508,7 +496,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("Could not restore window size: {error}");
     }
     let pack = packs.iter().find(|p| p.info.id == settings.pack).unwrap_or(&packs[0]);
-    let engine = engine::spawn(Arc::clone(pack), settings.volume, settings.paused, settings.pause_on_mic);
+    let output_device = settings.output_device.as_ref().map(|device| device.id.clone());
+    let engine = engine::spawn(Arc::clone(pack), settings.volume, settings.paused, settings.pause_on_mic, output_device);
     let pack_items = packs
         .iter()
         .map(|p| CheckMenuItem::with_id(app, pack_menu_id(&p.info.id), "", true, p.info.id == pack.info.id, None::<&str>))
@@ -529,10 +518,11 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     let pause_item = MenuItem::with_id(app, "pause", "", true, None::<&str>)?;
     let open_item = MenuItem::with_id(app, "open", "", true, None::<&str>)?;
+    let update_item = MenuItem::with_id(app, UPDATE_MENU_ID, "", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", "", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
-        &[&pause_item, &volume_menu, &pack_menu, &open_item, &PredefinedMenuItem::separator(app)?, &quit_item],
+        &[&pause_item, &volume_menu, &pack_menu, &open_item, &update_item, &PredefinedMenuItem::separator(app)?, &quit_item],
     )?;
     let mut tray = TrayIconBuilder::with_id("boardbeat")
         .menu(&menu)
@@ -561,11 +551,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 state.set_paused(paused);
             }
             "open" => show_settings(app),
-            UPDATE_MENU_ID => {
-                if let Err(error) = app.state::<AppState>().open_update() {
-                    eprintln!("Could not open the release page: {error}");
-                }
-            }
+            UPDATE_MENU_ID => open_settings(app.clone(), true),
             "quit" => app.exit(0),
             id => {
                 if let Some(percent) = volume_percent(id) {
@@ -595,9 +581,9 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         system_locale: i18n::system_locale(),
         input: Mutex::new(Input { service: None, status: InputStatus::NeedsPermission }),
         autostart: Mutex::new(app.autolaunch().is_enabled().unwrap_or(false)),
-        update: Mutex::new(None),
+        update: Mutex::new(update),
         tray: Tray {
-            icon: tray, menu, pause: pause_item, volume_menu, volume_items, pack_menu, pack_items,
+            icon: tray, update: update_item, pause: pause_item, volume_menu, volume_items, pack_menu, pack_items,
             open: open_item, quit: quit_item,
         },
     });
@@ -606,7 +592,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     }
     app.state::<AppState>().relabel_menus();
     app.state::<AppState>().start_input(app.handle());
-    if !std::env::args().any(|arg| arg == AUTOSTART_ARG) {
+    if resuming_update || !std::env::args().any(|arg| arg == AUTOSTART_ARG) {
         show_settings(app.handle());
     }
 
@@ -625,31 +611,19 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    let handle = app.handle().clone();
-    let current = app.package_info().version.to_string();
-    std::thread::spawn(move || {
-        let body = match fetch_latest_release(&current) {
-            Ok(body) => body,
-            Err(error) => {
-                eprintln!("Could not check for a newer release: {error}");
-                return;
-            }
-        };
-        let Some(notice) = update::notice_from_release(&current, &body) else { return };
-        let app = handle.clone();
-        // On the main thread, so adding the item cannot interleave with `relabel_menus`.
-        let _ = handle.run_on_main_thread(move || {
-            if let Err(error) = app.state::<AppState>().show_update(notice) {
-                eprintln!("Could not add the update menu item: {error}");
-            }
-        });
-    });
+    update::schedule_checks(app.handle());
     Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if !args.iter().any(|arg| arg == AUTOSTART_ARG) {
+                show_settings(app);
+            }
+        }))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![AUTOSTART_ARG])))
         .setup(setup)
         .on_window_event(|window, event| {
@@ -698,18 +672,26 @@ pub fn run() {
             set_autostart,
             set_pack,
             set_locale,
+            list_output_devices,
+            set_output_device,
             preview,
             request_input_permission,
             reveal_running_app,
             open_input_settings,
-            open_update,
+            update::check_update,
+            update::install_update,
+            update::open_update,
             restart_app,
         ])
         .build(tauri::generate_context!())
         .expect("error while building BoardBeat")
         .run(|app, event| {
-            if matches!(event, RunEvent::ExitRequested { .. }) {
-                app.state::<AppState>().save_window_size();
+            if let RunEvent::ExitRequested { code, api, .. } = event {
+                let state = app.state::<AppState>();
+                if code != Some(tauri::RESTART_EXIT_CODE) && state.update.lock().unwrap().installing() {
+                    api.prevent_exit();
+                }
+                state.save_window_size();
             }
         });
 }

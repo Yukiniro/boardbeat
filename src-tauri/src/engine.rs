@@ -17,12 +17,15 @@ use rodio::cpal::{self, BufferSize, Device, DeviceId};
 use rodio::{DeviceSinkBuilder, MixerDeviceSink, Source};
 use serde::{Deserialize, Serialize};
 
+use crate::settings::OutputDevice;
+
 /// Small enough that a press is heard with the keystroke; the device may refuse it.
 const LOW_LATENCY_FRAMES: u32 = 256;
 const REOPEN_AFTER: Duration = Duration::from_secs(3);
-/// Neither CoreAudio nor WASAPI streams follow a change of the system default
-/// output, so the engine checks for one itself.
+/// WASAPI streams stop when the system default output changes, so the engine
+/// checks for a new default itself.
 const DEVICE_CHECK_EVERY: Duration = Duration::from_secs(1);
+const NOT_CONNECTED: &str = "output device not connected";
 const PREVIEW_RELEASE_DELAY: Duration = Duration::from_millis(95);
 
 #[derive(Deserialize)]
@@ -39,6 +42,8 @@ pub enum Command {
     SetPaused(bool),
     Preview(PhysicalKey, PreviewEdge, Option<Arc<Soundpack>>),
     SetPack(Arc<Soundpack>),
+    /// A device id from [`output_devices`], or `None` to follow the system default.
+    SetOutputDevice(Option<String>),
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -110,7 +115,7 @@ fn monitor_mic(rx: Receiver<bool>, mut enabled: bool, status: Arc<Mutex<EngineSt
     }
 }
 
-pub fn spawn(pack: Arc<Soundpack>, volume: f32, paused: bool, pause_on_mic: bool) -> EngineHandle {
+pub fn spawn(pack: Arc<Soundpack>, volume: f32, paused: bool, pause_on_mic: bool, output_device: Option<String>) -> EngineHandle {
     let (tx, rx) = mpsc::channel();
     let status = Arc::new(Mutex::new(EngineStatus {
         audio: AudioStatus::Starting,
@@ -124,9 +129,28 @@ pub fn spawn(pack: Arc<Soundpack>, volume: f32, paused: bool, pause_on_mic: bool
     let thread_status = Arc::clone(&status);
     std::thread::Builder::new()
         .name("boardbeat-audio".into())
-        .spawn(move || Engine::new(pack, volume, paused, thread_status).run(rx))
+        .spawn(move || Engine::new(pack, volume, paused, output_device, thread_status).run(rx))
         .expect("spawn audio thread");
     EngineHandle { tx, status, monitor }
+}
+
+/// The outputs the system offers right now, in its order. Enumerating can
+/// take a while; call this off the audio thread.
+pub fn output_devices() -> Vec<OutputDevice> {
+    let devices = match cpal::default_host().output_devices() {
+        Ok(devices) => devices,
+        Err(error) => {
+            eprintln!("Could not list output devices: {error}");
+            return Vec::new();
+        }
+    };
+    devices
+        .filter_map(|device| {
+            let id = device.id().ok()?.to_string();
+            let name = device.description().ok()?.name().to_owned();
+            Some(OutputDevice { id, name })
+        })
+        .collect()
 }
 
 struct Output {
@@ -142,6 +166,9 @@ struct Engine {
     voice_settings: VoiceSettings,
     volume: f32,
     paused: bool,
+    /// The device the user picked. While it is set, the engine stays on that
+    /// device and waits for it to come back rather than falling back.
+    pinned: Option<String>,
     output: Option<Output>,
     last_open_attempt: Option<Instant>,
     next_device_check: Instant,
@@ -150,7 +177,13 @@ struct Engine {
 }
 
 impl Engine {
-    fn new(pack: Arc<Soundpack>, volume: f32, paused: bool, status: Arc<Mutex<EngineStatus>>) -> Engine {
+    fn new(
+        pack: Arc<Soundpack>,
+        volume: f32,
+        paused: bool,
+        pinned: Option<String>,
+        status: Arc<Mutex<EngineStatus>>,
+    ) -> Engine {
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos() as u64)
@@ -162,6 +195,7 @@ impl Engine {
             voice_settings: VoiceSettings::default(),
             volume,
             paused,
+            pinned,
             output: None,
             last_open_attempt: None,
             next_device_check: Instant::now() + DEVICE_CHECK_EVERY,
@@ -181,7 +215,7 @@ impl Engine {
             }
             if Instant::now() >= self.next_device_check {
                 self.next_device_check = Instant::now() + DEVICE_CHECK_EVERY;
-                self.follow_default_device();
+                self.check_output();
             }
             self.publish();
         }
@@ -203,6 +237,12 @@ impl Engine {
             Command::SetVolume(volume) => self.volume = volume,
             Command::SetPaused(paused) => self.paused = paused,
             Command::SetPack(pack) => self.pack = pack,
+            Command::SetOutputDevice(pinned) => {
+                if pinned != self.pinned {
+                    self.pinned = pinned;
+                    self.reopen();
+                }
+            }
             Command::Preview(..) if !self.can_play(true) => {}
             Command::Preview(key, edge, pack) => match edge {
                 PreviewEdge::Down => self.play(Strike::Down(key), Duration::ZERO, pack.as_deref()),
@@ -215,17 +255,25 @@ impl Engine {
         }
     }
 
-    /// Moves to the new default output when the user switches it, and
-    /// reopens a failed or missing output without waiting for a keystroke.
-    fn follow_default_device(&mut self) {
+    /// Moves to the new default output when the user switches it, unless a
+    /// device is pinned, and reopens a failed or missing output without
+    /// waiting for a keystroke.
+    fn check_output(&mut self) {
         let current = self.output.as_ref().and_then(|o| o.device.as_ref());
-        if let Some(current) = current
+        if self.pinned.is_none()
+            && let Some(current) = current
             && let Some(default) = default_device().and_then(|d| d.id().ok())
             && *current != default
         {
             self.output = None;
             self.last_open_attempt = None;
         }
+        self.ensure_output();
+    }
+
+    fn reopen(&mut self) {
+        self.output = None;
+        self.last_open_attempt = None;
         self.ensure_output();
     }
 
@@ -266,8 +314,13 @@ impl Engine {
             return false;
         }
         self.last_open_attempt = Some(Instant::now());
-        let Some(device) = default_device() else {
-            self.set_audio(AudioStatus::Unavailable { message: "no output device".into() });
+        let device = match &self.pinned {
+            Some(id) => pinned_device(id),
+            None => default_device(),
+        };
+        let Some(device) = device else {
+            let message = if self.pinned.is_some() { NOT_CONNECTED } else { "no output device" };
+            self.set_audio(AudioStatus::Unavailable { message: message.into() });
             return false;
         };
         let id = device.id().ok();
@@ -303,6 +356,12 @@ fn default_device() -> Option<Device> {
     cpal::default_host().default_output_device()
 }
 
+/// The device itself, never the default-output handle: on macOS a stream
+/// opened through that handle keeps following the system default.
+fn pinned_device(id: &str) -> Option<Device> {
+    cpal::default_host().device_by_id(&id.parse::<DeviceId>().ok()?)
+}
+
 fn open_output(device: Device, failed: Arc<AtomicBool>) -> Result<(MixerDeviceSink, Option<u32>), String> {
     let on_error = move |_| failed.store(true, Ordering::Release);
     let builder = || {
@@ -318,24 +377,75 @@ fn open_output(device: Device, failed: Arc<AtomicBool>) -> Result<(MixerDeviceSi
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
     use serde_json::from_str;
 
-    fn test_engine(id: &str) -> Engine {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sounds").join(id);
-        let pack = Soundpack::load_dir(&dir).unwrap();
+    fn engine(pinned: Option<&str>) -> Engine {
+        test_engine("mx-blue", pinned)
+    }
+
+    fn test_engine(id: &str, pinned: Option<&str>) -> Engine {
+        let pack = Soundpack::load_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../sounds").join(id)).unwrap();
         let status = Arc::new(Mutex::new(EngineStatus {
-            audio: AudioStatus::Starting, mic_active: Some(false), stats: TrackerStats::default(), voices_played: 0,
+            audio: AudioStatus::Starting,
+            mic_active: Some(false),
+            stats: TrackerStats::default(),
+            voices_played: 0,
         }));
-        let mut engine = Engine::new(Arc::new(pack), 0.6, false, status);
+        let mut engine = Engine::new(Arc::new(pack), 0.6, false, pinned.map(str::to_owned), status);
         engine.picker = VoicePicker::new(1);
         engine
     }
 
+    fn unavailable(engine: &Engine) -> Option<String> {
+        match &engine.status.lock().unwrap().audio {
+            AudioStatus::Unavailable { message } => Some(message.clone()),
+            _ => None,
+        }
+    }
+
+    fn missing_ids() -> [String; 2] {
+        let missing = DeviceId::new(cpal::default_host().id(), "boardbeat-test-missing-device");
+        [missing.to_string(), "not a device id".to_owned()]
+    }
+
+    #[test]
+    fn a_missing_pinned_device_stays_unavailable_instead_of_falling_back() {
+        for id in missing_ids() {
+            let mut engine = engine(Some(&id));
+            assert!(!engine.ensure_output(), "{id}");
+            assert_eq!(unavailable(&engine).as_deref(), Some(NOT_CONNECTED), "{id}");
+            engine.last_open_attempt = None;
+            engine.check_output();
+            assert!(engine.output.is_none(), "{id}");
+            assert_eq!(unavailable(&engine).as_deref(), Some(NOT_CONNECTED), "{id}");
+            assert_eq!(engine.pinned.as_deref(), Some(id.as_str()));
+        }
+    }
+
+    #[test]
+    fn changing_the_pick_reopens_without_waiting_for_the_retry_delay() {
+        let [missing, garbage] = missing_ids();
+        let mut engine = engine(Some(&missing));
+        engine.ensure_output();
+        let first_attempt = engine.last_open_attempt;
+        engine.handle(Command::SetOutputDevice(Some(missing.clone())));
+        assert_eq!(engine.last_open_attempt, first_attempt, "picking the same device again does not reopen");
+        engine.handle(Command::SetOutputDevice(Some(garbage.clone())));
+        assert_ne!(engine.last_open_attempt, first_attempt);
+        assert_eq!(engine.pinned.as_deref(), Some(garbage.as_str()));
+        assert_eq!(unavailable(&engine).as_deref(), Some(NOT_CONNECTED));
+        engine.handle(Command::SetOutputDevice(None));
+        assert_eq!(engine.pinned, None);
+        assert_ne!(unavailable(&engine).as_deref(), Some(NOT_CONNECTED), "following the system opens the default");
+    }
+
     #[test]
     fn audition_uses_the_requested_samples_and_keeps_the_active_pack() {
-        let mut blue = test_engine("mx-blue");
-        let mut red = test_engine("mx-red");
+        let mut blue = engine(None);
+        let mut red = test_engine("mx-red", None);
         for strike in [Strike::Down(PhysicalKey::KeyA), Strike::Up(PhysicalKey::KeyA)] {
             let preview = blue.render_strike(strike, Some(&red.pack)).unwrap();
             let expected = red.render_strike(strike, None).unwrap();
@@ -347,7 +457,7 @@ mod tests {
 
     #[test]
     fn microphone_blocks_preview_and_typing_without_overwriting_manual_pause() {
-        let mut engine = test_engine("mx-blue");
+        let mut engine = engine(None);
         let status = Arc::clone(&engine.status);
         assert!(engine.can_play(false));
         for active in [Some(true), None] {

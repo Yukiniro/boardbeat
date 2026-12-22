@@ -54,7 +54,24 @@ function Tray({ cursor, monitor, initial }: { cursor: Point; monitor: Monitor; i
   const [playing, setPlaying] = useState<string | null>(null);
   const panel = useRef<HTMLElement>(null);
   const tone = useRef<HTMLButtonElement>(null);
-  const { locale, pack, volume } = status;
+  const { locale, pack, volume, update } = status;
+  const updateLabel =
+    update.state === "available"
+      ? t(locale, "updateTo").replace("{version}", update.version)
+      : t(
+          locale,
+          (
+            {
+              idle: "checkUpdate",
+              checking: "checkingUpdate",
+              current: "upToDate",
+              downloading: "downloadingUpdate",
+              verifying: "verifyingUpdate",
+              installing: "installingUpdate",
+              failed: "updateFailed",
+            } as const
+          )[update.state],
+        );
   const blocked = status.pauseOnMic && status.micActive !== false;
   const percent = Math.round(volume * 100);
   const { workArea, scaleFactor } = monitor;
@@ -292,18 +309,17 @@ function Tray({ cursor, monitor, initial }: { cursor: Point; monitor: Monitor; i
               <Settings />
               {t(locale, "openAppSettings")}
             </button>
-            {status.update && (
-              <button
-                className="tray-update"
-                onClick={() => {
-                  close();
-                  void boardbeat.openUpdate();
-                }}
-              >
-                <CircleArrowUp />
-                {t(locale, "updateTo").replace("{version}", status.update.version)}
-              </button>
-            )}
+            <button
+              className="tray-update"
+              title={updateLabel}
+              onClick={() => {
+                close();
+                void boardbeat.openSettings(true);
+              }}
+            >
+              <CircleArrowUp />
+              {updateLabel}
+            </button>
           </div>
           <button onClick={() => void boardbeat.quit()}>
             <Power />

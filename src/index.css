@@ -140,11 +140,12 @@
 }
 
 button:not(:disabled),
+select:not(:disabled),
 label:has(input[type="radio"]),
 label[for] {
   cursor: pointer;
 }
-button:focus-visible {
+:is(button, select):focus-visible {
   outline: 2px solid var(--control);
   outline-offset: 2px;
 }
@@ -162,22 +163,25 @@ button:focus-visible {
   gap: 8px;
   user-select: none;
 }
-.sound-window [data-slot="switch"] {
+.sound-window:has(.settings-entry) {
+  padding-bottom: 44px;
+}
+:is(.sound-window, .settings-sheet) [data-slot="switch"] {
   width: 38px;
   height: 23px;
   padding: 1px;
   background: #969eae;
 }
-.sound-window [data-slot="switch"][data-state="checked"] {
+:is(.sound-window, .settings-sheet) [data-slot="switch"][data-state="checked"] {
   background: var(--control);
 }
-.sound-window [data-slot="switch-thumb"] {
+:is(.sound-window, .settings-sheet) [data-slot="switch-thumb"] {
   width: 19px;
   height: 19px;
   background: white;
   box-shadow: 0 1px 3px #0004;
 }
-.sound-window [data-state="checked"] > [data-slot="switch-thumb"] {
+:is(.sound-window, .settings-sheet) [data-state="checked"] > [data-slot="switch-thumb"] {
   translate: 15px 0;
 }
 .issue {
@@ -341,9 +345,22 @@ button:focus-visible {
     --inset: 14px;
   }
 }
+@media (width < 768px) and (height < 665px) {
+  .keyboard-stage,
+  .keyboard,
+  .keyboard[data-layout] {
+    height: 174px;
+  }
+}
 
 .sound-controls {
   display: contents;
+}
+.settings-entry {
+  position: absolute;
+  left: var(--inset);
+  bottom: 8px;
+  z-index: 1;
 }
 
 /* In a short portrait window, keep the keybed intact and put the tone
@@ -352,6 +369,14 @@ button:focus-visible {
   .sound-window {
     padding-block: 8px;
     gap: 4px;
+  }
+  .sound-window:has(.settings-entry) {
+    padding-bottom: 40px;
+  }
+  .keyboard-stage,
+  .keyboard,
+  .keyboard[data-layout] {
+    height: 166px;
   }
   .sound-picker {
     display: grid;
@@ -406,6 +431,11 @@ button:focus-visible {
     justify-content: space-between;
     min-height: min(100svh - 76px, 460px);
     gap: 8px;
+    padding-bottom: 28px;
+  }
+  .sound-window:has(.keyboard-preview) .settings-entry {
+    left: 28px;
+    bottom: 12px;
   }
   .sound-controls::after {
     content: "";
