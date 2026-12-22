@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import {
-  ArrowUpRightIcon,
   KeyboardIcon,
   LoaderCircleIcon,
   ShieldAlertIcon,
@@ -8,6 +8,7 @@ import {
   VolumeXIcon,
 } from "lucide-react";
 
+import { AboutUpdate } from "@/components/about-update";
 import { Keyboard } from "@/components/keyboard";
 import { OutputDeviceSetting } from "@/components/output-device-setting";
 import { PanelDialog } from "@/components/panel-dialog";
@@ -35,6 +36,7 @@ export default function App() {
   const [volume, setVolume] = useState<number | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const dragging = useRef(false);
+  const focusAbout = useRef(false);
   const locale = status?.locale ?? initialLocale(navigator.language);
   const loaded = status !== null;
 
@@ -72,8 +74,27 @@ export default function App() {
     const tick = () => run(boardbeat.status);
     tick();
     const id = window.setInterval(tick, POLL_MS);
-    return () => window.clearInterval(id);
+    const stop = listen("boardbeat://update-changed", tick);
+    return () => {
+      window.clearInterval(id);
+      void stop.then((unlisten) => unlisten()).catch(() => undefined);
+    };
   }, [run]);
+
+  useEffect(() => {
+    const stop = listen("boardbeat://updates", () => {
+      focusAbout.current = true;
+      setSettingsOpen(true);
+      const about = document.getElementById("settings-about");
+      if (!about) return;
+      focusAbout.current = false;
+      about.scrollIntoView({ block: "nearest" });
+      about.focus();
+    });
+    return () => {
+      void stop.then((unlisten) => unlisten()).catch(() => undefined);
+    };
+  }, []);
 
   if (!status) {
     return (
@@ -246,16 +267,20 @@ export default function App() {
             onError={setError}
           />
         </SettingsGroup>
-        {status.update && (
-          <SettingsGroup title={t(locale, "settingsAbout")}>
-            <SettingsRow
-              label={t(locale, "updateTo").replace("{version}", status.update.version)}
-              onClick={() => run(boardbeat.openUpdate)}
-            >
-              <ArrowUpRightIcon className="size-4 text-muted-foreground" />
-            </SettingsRow>
-          </SettingsGroup>
-        )}
+        <SettingsGroup title={t(locale, "settingsAbout")}>
+          <AboutUpdate
+            locale={locale}
+            status={status}
+            onStatus={apply}
+            onLater={() => setSettingsOpen(false)}
+            sectionRef={(node) => {
+              if (!node || !focusAbout.current) return;
+              focusAbout.current = false;
+              node.scrollIntoView({ block: "nearest" });
+              node.focus();
+            }}
+          />
+        </SettingsGroup>
       </SettingsSheet>
     </Shell>
   );

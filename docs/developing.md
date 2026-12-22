@@ -111,6 +111,7 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/render-keyboard.py
 
 ```bash
 pnpm run check:keyboard
+pnpm run check:update
 ```
 
 同一条启动脚本也可以跑自己的 Playwright 脚本：
@@ -135,7 +136,7 @@ await page.goto("http://127.0.0.1:5391");
 
 桌面组件页面是 `http://127.0.0.1:5391/island.html`。注入时把 `windowLabel` 设成 `"island"`。
 
-`scripts/check-keyboard.cjs` 在浏览器里模拟 Tauri 接口，检查两种平台布局和七种窗口尺寸下的音色切换、设置面板、输出设备的选择与插拔、组合键、连击、失焦、鼠标试听和减少动态效果。实际音频和系统级输入仍要在原生应用里验证。
+`scripts/check-keyboard.cjs` 在浏览器里模拟 Tauri 接口，检查两种平台布局和七种窗口尺寸下的音色切换、设置面板、输出设备的选择与插拔、组合键、连击、失焦、鼠标试听和减少动态效果。`check:update` 还覆盖发现更新、稍后、进度、验签、安装、失败、重试、托盘入口、三种语言与深浅主题。可通过 `BOARDBEAT_TEST_URL` 和 `BOARDBEAT_UPDATE_SHOTS` 指定地址和截图目录。实际音频、系统级输入和替换安装仍要在原生应用里验证。
 
 ## 实机验收清单
 
@@ -161,7 +162,7 @@ await page.goto("http://127.0.0.1:5391");
 
 - `ci` 在 pull request 和推送到 `main` 时运行。Ubuntu 24.04 上的 `check` 做前端的 `pnpm run build`、`pnpm run lint`、`pnpm run format:check`、`pnpm run version:check`、`pnpm run test:release`、`pnpm run test:commits` 和 `pnpm run test:island`。`pnpm run build` 先跑 `tsc`，再用 Vite 打包设置窗口 `index.html` 和桌面组件 `island.html` 两个入口。Rust 侧先装 Tauri 2 的 Linux 系统包和 `libasound2-dev`，再跑 `cargo test --workspace` 和 `cargo clippy --workspace --all-targets -- -D warnings`，应用包 `boardbeat` 也在内。macOS 与 Windows 的键盘监听在同一台机器上对 `boardbeat-input` 交叉 clippy，目标是 `aarch64-apple-darwin` 和 `x86_64-pc-windows-msvc`。`check-macos` 和 `check-windows` 分别在 `macos-latest` 和 `windows-latest` 上先 `pnpm run build`，再跑 `cargo test -p boardbeat` 和 `cargo clippy -p boardbeat --all-targets -- -D warnings`。Intel Mac 的安装包仍由 `build` 打。
 - `commits` 在 pull request 和推送到 `main` 时，用 `node scripts/lint-commits.mjs <base>..<head>` 检查新增提交的提交信息。规则见[提交信息](#提交信息)。
-- `build` 在推送到 `main` 时构建安装包，放在该次运行的 Artifacts 里。也可以在 Actions 页面手动运行。推送 `v` 开头的标签时，它创建一个草稿 Release，并附上 macOS Apple 芯片的 `.dmg`、macOS Intel 的 `.dmg` 和 Windows 的 NSIS 安装程序。
+- `build` 在推送到 `main` 时构建安装包，放在该次运行的 Artifacts 里。也可以在 Actions 页面手动运行。受保护的正式版本标签还会触发签名、清单校验和草稿创建。新标签由 `release` 作业推送时，该作业显式派发 `build.yml`。配置和重跑步骤见[发布指南](release.md)。
 - `release` 只在 Actions 页面手动运行。它在 `main` 上执行 `pnpm release`。推送到 `main` 不会发布。
 
 用户能感知的改动先记一笔 changeset，和代码一起合并到 `main`。几笔说明可以留在 `.changeset/` 里。在有人运行 `pnpm release` 之前，版本号不变，也不会打标签。
@@ -183,6 +184,31 @@ pnpm release
 没有待发布说明时，这条命令不升版本。`CHANGELOG.md` 里没有当前版本的条目时，它退出，也不打标签。已经有当前版本的条目时，它推送标签 `vX.Y.Z`。远程已经有这个标签，而且标签指向同一次发布时，它只报告标签已存在。当前版本是 `package.json` 里的号。不要手改那几处版本号。`pnpm run version:check` 在它们不一致时失败。
 
 `package.json` 是 `"private": true`。这个流程不把包发到 npm。
+
+### BoardBeat 更新签名与升级兼容
+
+应用名和安装包前缀用 `BoardBeat`，可执行文件、脚本路径与工作流附件前缀用 `boardbeat`。Windows 的 `bundle.publisher` 显式设为 `BoardBeat`，避免 Tauri 从历史标识推导发布者。这项元数据不提供 Authenticode 签名。
+
+应用内更新使用 `Yukiniro/boardbeat` 的 Release。确认目标版本后读取 `https://github.com/Yukiniro/boardbeat/releases/download/vX.Y.Z/latest.json`。保留 Tauri 规定的清单名与 `.sig` 后缀。正式构建用仓库变量 `BOARDBEAT_UPDATER_PUBLIC_KEY` 生成临时配置，本地和主分支没有公钥时只提供手动下载。密钥来自受限环境 `boardbeat-release`。
+
+| 本地文件或值 | GitHub Actions Secret | Tauri 构建变量 |
+| --- | --- | --- |
+| `~/.tauri/boardbeat.key` 的内容 | `BOARDBEAT_UPDATER_PRIVATE_KEY` | `TAURI_SIGNING_PRIVATE_KEY` |
+| 密钥密码 | `BOARDBEAT_UPDATER_PRIVATE_KEY_PASSWORD` | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` |
+
+仅受信任的 `v*` 标签构建应取得生产密钥。启用前保护标签和密钥，备份私钥与密码。公钥文件为 `~/.tauri/boardbeat.key.pub`，将其内容内置到更新器。续发版本沿用同一密钥对。不要把私钥、密码或带密钥的环境文件放进仓库或附件。
+
+#### 历史标识兼容
+
+先保留已发布的 `app.keysound.desktop`。修改标识会改变 Tauri 的配置目录，也可能让 WebView 看不到原有偏好。启动时优先读取 `boardbeat.theme`，仅在新值缺失或无效时复制有效的 `keysound.theme`。旧值留给回退版本，后续选择只写新键。
+
+将来切换到 `app.boardbeat.desktop` 前，先验证以下路径。
+
+- **配置。** 过渡版把主题、键盘样式和布局导出为已校验的偏好。新版仅在目标文件不存在时从旧目录导入 `settings.json` 和偏好，原子写入并读回校验。保留源文件，不搬整个 WebView 数据库。覆盖跳过过渡版和回退场景。
+- **macOS。** 保持应用安装位置稳定。临时签名或换标识都可能触发重新授权。用打包应用验证输入监控、实际打字音效和权限恢复。不要复制系统授权记录。
+- **登录启动。** 插件按产品名登记 Mac LaunchAgent 和 Windows Run 值。检查旧路径和启用状态。仅为原先已开启的用户修复指向旧副本的路径，不增加第二个启动项。
+- **Windows。** 保持 NSIS 产品名、主程序名和安装范围。当前 Tauri CLI 2.13.1 的 NSIS 模板从 `Uninstall\BoardBeat` 的 `UninstallString` 恢复安装位置。发布者变化会切换厂商注册表子键，可能重置安装器语言。保留旧子键供回退使用。验证默认目录和自选目录的覆盖安装、快捷方式、唯一卸载项及卸载后保留数据。
+- **跨版本。** 0.3.1 用户需手动覆盖安装首个带更新器的版本。再验证应用内升级。不要同时改变更新公钥和应用标识。覆盖重复启动、旧副本仍在运行和升级重启，确认只有一个托盘、一个键盘监听和一份音效。新版在注册监听前启用单实例插件。旧版不参与此协议，首次覆盖时需退出全部旧副本。
 
 ## 音色包
 

@@ -28,7 +28,7 @@ export function PanelDialog({
           <div className="flex items-center justify-between">
             <Dialog.Title className="text-lg font-semibold">{title}</Dialog.Title>
             <Dialog.Close asChild>
-              <Button variant="ghost" size="icon" aria-label={t(locale, "close")}>
+              <Button data-panel-close variant="ghost" size="icon" aria-label={t(locale, "close")}>
                 <XIcon />
               </Button>
             </Dialog.Close>

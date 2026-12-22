@@ -10,12 +10,13 @@ on:
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
 
 jobs:
   bundle:
+    environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'boardbeat-release' || 'boardbeat-preview' }}
     permissions:
-      contents: write
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -32,6 +33,8 @@ jobs:
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: install pnpm and Node.js
         uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
@@ -51,32 +54,97 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: release notes
-        id: notes
+      - run: pnpm run version:check
+
+      - name: build local installers
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: pnpm tauri build --target ${{ matrix.target }}
+
+      - name: require a protected version tag from the release repository
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          delimiter="RELEASE_NOTES_EOF_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
-          {
-            echo "body<<${delimiter}"
-            node scripts/release-notes.mjs "$version"
-            echo "${delimiter}"
-          } >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REPOSITORY" != "Yukiniro/boardbeat" || "$GITHUB_REF_PROTECTED" != "true" ]]; then
+            echo "::error::Signing requires a protected BoardBeat tag"
+            exit 1
+          fi
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "$GITHUB_REF_NAME" != "v$(node -p "require('./package.json').version")" ]]; then
+            echo "::error::Tag does not match the BoardBeat version"
+            exit 1
+          fi
 
-      - uses: tauri-apps/tauri-action@v1
+      - name: build signed updater artifacts
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          args: --target ${{ matrix.target }}
-          tagName: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
-          releaseName: BoardBeat ${{ github.ref_name }}
-          releaseBody: ${{ steps.notes.outputs.body }}
-          releaseDraft: true
+          BOARDBEAT_UPDATER_PUBLIC_KEY: ${{ vars.BOARDBEAT_UPDATER_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.BOARDBEAT_UPDATER_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.BOARDBEAT_UPDATER_PRIVATE_KEY_PASSWORD }}
+        run: |
+          node scripts/boardbeat-updater.mjs preflight --tag "$GITHUB_REF_NAME" --overlay "$RUNNER_TEMP/boardbeat-updater.json"
+          pnpm tauri build --target ${{ matrix.target }} --config "$RUNNER_TEMP/boardbeat-updater.json"
+
+      - name: stage BoardBeat packages
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          bundle="target/$TARGET/release/bundle"
+          mkdir -p out/boardbeat
+          if [[ "$TARGET" == *apple-darwin ]]; then
+            arch=x64
+            if [[ "$TARGET" == aarch64-* ]]; then arch=aarch64; fi
+            prefix="BoardBeat_${version}_${arch}"
+            cp "$bundle/dmg/$prefix.dmg" out/boardbeat/
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              cp "$bundle/macos/BoardBeat.app.tar.gz" "out/boardbeat/$prefix.app.tar.gz"
+              cp "$bundle/macos/BoardBeat.app.tar.gz.sig" "out/boardbeat/$prefix.app.tar.gz.sig"
+            fi
+          else
+            exe="BoardBeat_${version}_x64-setup.exe"
+            cp "$bundle/nsis/$exe" out/boardbeat/
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              cp "$bundle/nsis/$exe.sig" out/boardbeat/
+            fi
+          fi
 
       - uses: actions/upload-artifact@v7
         with:
           name: boardbeat-${{ matrix.name }}
-          path: |
-            target/${{ matrix.target }}/release/bundle/dmg/*.dmg
-            target/${{ matrix.target }}/release/bundle/nsis/*.exe
+          path: out/boardbeat/
           if-no-files-found: error
+          overwrite: true
+
+  updater:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: bundle
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: boardbeat-*
+          path: out/boardbeat
+          merge-multiple: true
+      - name: verify all packages and create one draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BOARDBEAT_UPDATER_PUBLIC_KEY: ${{ vars.BOARDBEAT_UPDATER_PUBLIC_KEY }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" > "$RUNNER_TEMP/releases.json"
+          node scripts/boardbeat-updater.mjs gate --tag "$GITHUB_REF_NAME" --releases "$RUNNER_TEMP/releases.json"
+          node scripts/release-notes.mjs "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/notes.txt"
+          node scripts/boardbeat-updater.mjs manifest --dir out/boardbeat --out out/boardbeat/latest.json --notes-file "$RUNNER_TEMP/notes.txt"
+          bash scripts/check-packages.sh out/boardbeat "${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "BoardBeat $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.txt" out/boardbeat/*
+          gh release download "$GITHUB_REF_NAME" --dir "$RUNNER_TEMP/boardbeat-draft"
+          diff -qr out/boardbeat "$RUNNER_TEMP/boardbeat-draft"

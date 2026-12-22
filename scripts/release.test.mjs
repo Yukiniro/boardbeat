@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -128,6 +135,14 @@ function writeChangeset(dir, name, bump, summary) {
   );
 }
 
+function releasedTag(outputFile) {
+  if (!existsSync(outputFile)) return "";
+  const line = readFileSync(outputFile, "utf8")
+    .split("\n")
+    .find((entry) => entry.startsWith("tag="));
+  return line ? line.slice(4) : "";
+}
+
 test("sync writes the package.json version and leaves independent versions", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "boardbeat-sync-"));
   writeFixture(dir, "0.1.0");
@@ -201,7 +216,8 @@ test("release notes keep one version and the install note", () => {
   const notes = run("node", [path.join(repo, "scripts/release-notes.mjs"), "0.2.0"], { cwd: dir });
   assert.equal(notes.status, 0, notes.stderr);
   assert.match(notes.stdout, /Add a dark theme/);
-  assert.doesNotMatch(notes.stdout, /First release/);
+  assert.doesNotMatch(notes.stdout, /First release|### Minor Changes/);
+  assert.match(notes.stdout, /boardbeat-install[\s\S]+输入监控/);
   assert.match(notes.stdout, /下载对应系统的安装包/);
 
   const missing = run("node", [path.join(repo, "scripts/release-notes.mjs"), "9.9.9"], {
@@ -220,13 +236,23 @@ test("release keeps accumulated changesets until the command runs", () => {
   commitAll(dir, "init");
   pushMain(dir);
   const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` };
-  const release = () =>
-    run("node", [path.join(repo, "scripts/release-tag.mjs")], { cwd: dir, env });
+  const outputFile = path.join(
+    mkdtempSync(path.join(tmpdir(), "boardbeat-output-")),
+    "github-output",
+  );
+  const release = () => {
+    writeFileSync(outputFile, "");
+    return run("node", [path.join(repo, "scripts/release-tag.mjs")], {
+      cwd: dir,
+      env: { ...env, GITHUB_OUTPUT: outputFile },
+    });
+  };
 
   const skipped = release();
   assert.equal(skipped.status, 0, skipped.stderr);
   assert.match(skipped.stdout, /Not releasing/);
   assert.equal(git(remote, ["tag", "-l"]), "");
+  assert.equal(releasedTag(outputFile), "");
 
   writeChangeset(dir, "theme", "minor", "Add a dark theme.");
   commitAll(dir, "theme");
@@ -260,11 +286,13 @@ test("release keeps accumulated changesets until the command runs", () => {
   assert.equal(git(dir, ["rev-parse", "v0.2.0^{commit}"]), first);
   assert.equal(git(remote, ["rev-parse", "v0.2.0^{commit}"]), first);
   assert.equal(git(remote, ["rev-parse", "main"]), first);
+  assert.equal(releasedTag(outputFile), "v0.2.0");
 
   const again = release();
   assert.equal(again.status, 0, again.stderr);
   assert.match(again.stdout, /already releases/);
   assert.equal(git(remote, ["rev-parse", "v0.2.0^{commit}"]), first);
+  assert.equal(releasedTag(outputFile), "");
 
   writeChangeset(dir, "later", "patch", "Adjust the volume.");
   commitAll(dir, "later");
@@ -277,6 +305,79 @@ test("release keeps accumulated changesets until the command runs", () => {
   assert.match(readFileSync(path.join(dir, "CHANGELOG.md"), "utf8"), /Adjust the volume/);
   assert.equal(git(remote, ["rev-parse", "v0.2.0^{commit}"]), first);
   assert.notEqual(git(remote, ["rev-parse", "v0.2.1^{commit}"]), first);
+  assert.equal(releasedTag(outputFile), "v0.2.1");
+});
+
+test("release reruns the tag push without bumping the version again", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "boardbeat-rerun-"));
+  const remote = initRepo(dir);
+  writeFixture(dir, "0.1.0");
+  writeChangesetConfig(dir);
+  writeChangeset(dir, "theme", "minor", "Add a dark theme.");
+  commitAll(dir, "init");
+  pushMain(dir);
+
+  const wrapper = mkdtempSync(path.join(tmpdir(), "boardbeat-git-"));
+  const realGit = run("which", ["git"]).stdout.trim();
+  writeFileSync(
+    path.join(wrapper, "git"),
+    `#!/bin/sh
+if [ "$1" = push ]; then
+  for arg in "$@"; do
+    case "$arg" in
+      refs/tags/*) echo "simulated tag push failure" >&2; exit 1 ;;
+    esac
+  done
+fi
+exec ${realGit} "$@"
+`,
+  );
+  chmodSync(path.join(wrapper, "git"), 0o755);
+
+  const outputFile = path.join(
+    mkdtempSync(path.join(tmpdir(), "boardbeat-output-")),
+    "github-output",
+  );
+  writeFileSync(outputFile, "");
+  const failed = run("node", [path.join(repo, "scripts/release-tag.mjs")], {
+    cwd: dir,
+    env: {
+      ...process.env,
+      PATH: `${wrapper}${path.delimiter}${bin}${path.delimiter}${process.env.PATH}`,
+      GITHUB_OUTPUT: outputFile,
+    },
+  });
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /simulated tag push failure/);
+  assert.equal(JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")).version, "0.2.0");
+  assert.equal(git(remote, ["tag", "-l"]), "");
+  assert.equal(git(remote, ["log", "-1", "--format=%s", "main"]), "chore(release): v0.2.0");
+  assert.equal(releasedTag(outputFile), "");
+
+  writeFileSync(outputFile, "");
+  const rerun = run("node", [path.join(repo, "scripts/release-tag.mjs")], {
+    cwd: dir,
+    env: {
+      ...process.env,
+      PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+      GITHUB_OUTPUT: outputFile,
+    },
+  });
+  assert.equal(rerun.status, 0, `${rerun.stderr}\n${rerun.stdout}`);
+  assert.equal(JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")).version, "0.2.0");
+  assert.equal(git(remote, ["log", "-1", "--format=%s", "main"]), "chore(release): v0.2.0");
+  assert.equal(git(remote, ["rev-parse", "v0.2.0^{commit}"]), git(dir, ["rev-parse", "HEAD"]));
+  assert.equal(releasedTag(outputFile), "v0.2.0");
+});
+
+test("release workflow dispatches build.yml only for the released tag", () => {
+  const workflow = readFileSync(path.join(repo, ".github/workflows/release.yml"), "utf8");
+  assert.match(workflow, /actions: write/);
+  assert.match(workflow, /if: steps\.release\.outputs\.tag != ''/);
+  assert.match(workflow, /gh workflow run build\.yml --ref "\$TAG"/);
+  assert.match(workflow, /gh run list --workflow build\.yml --branch "\$TAG"/);
+  assert.match(workflow, /Do not run release again to bump the version/);
+  assert.doesNotMatch(workflow, /gh workflow run build\.yml --ref main/);
 });
 
 test("release refuses a dirty tree and does not tag", () => {

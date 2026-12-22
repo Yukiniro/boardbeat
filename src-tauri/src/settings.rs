@@ -68,13 +68,14 @@ impl SettingsFile {
         Settings { volume: clamp_volume(settings.volume), ..settings }
     }
 
-    pub fn save(&self, settings: &Settings) {
+    pub fn save(&self, settings: &Settings) -> std::io::Result<()> {
         if let Some(dir) = self.path.parent() {
-            let _ = std::fs::create_dir_all(dir);
+            std::fs::create_dir_all(dir)?;
         }
-        if let Ok(json) = serde_json::to_vec_pretty(settings) {
-            let _ = std::fs::write(&self.path, json);
-        }
+        // Leave the previous file intact if the disk fills up during an update.
+        let staged = self.path.with_extension("tmp");
+        std::fs::write(&staged, serde_json::to_vec_pretty(settings)?)?;
+        std::fs::rename(staged, &self.path)
     }
 }
 
@@ -111,13 +112,24 @@ mod tests {
     }
 
     #[test]
+    fn failed_save_keeps_the_last_good_settings() {
+        let dir = temp_dir("save-failure");
+        let file = SettingsFile::new(&dir);
+        file.save(&Settings { volume: 0.25, ..Settings::default() }).unwrap();
+        std::fs::create_dir(dir.join("settings.tmp")).unwrap();
+        assert!(file.save(&Settings::default()).is_err());
+        assert_eq!(file.load().volume, 0.25);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn a_picked_output_device_round_trips() {
         let dir = temp_dir("output-device");
         let file = SettingsFile::new(&dir);
         let device = OutputDevice { id: "wasapi:{0.0.0.00000000}.{a1}".into(), name: "Speakers (USB Audio)".into() };
-        file.save(&Settings { output_device: Some(device.clone()), ..Settings::default() });
+        file.save(&Settings { output_device: Some(device.clone()), ..Settings::default() }).unwrap();
         assert_eq!(file.load().output_device, Some(device));
-        file.save(&Settings::default());
+        file.save(&Settings::default()).unwrap();
         let json = std::fs::read_to_string(dir.join("settings.json")).unwrap();
         assert!(!json.contains("outputDevice"), "{json}");
         assert_eq!(file.load().output_device, None);
@@ -146,7 +158,7 @@ mod tests {
         let dir = temp_dir("window-size");
         let file = SettingsFile::new(&dir);
         let size = Some(LogicalSize::new(1152, 540));
-        file.save(&Settings { window_size: size, ..Settings::default() });
+        file.save(&Settings { window_size: size, ..Settings::default() }).unwrap();
         assert_eq!(file.load().window_size, size);
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -164,7 +176,7 @@ mod tests {
     fn a_saved_locale_loads_back() {
         let dir = temp_dir("saved-locale");
         let file = SettingsFile::new(&dir);
-        file.save(&Settings { locale: LocalePreference::Fixed(Locale::En), ..Settings::default() });
+        file.save(&Settings { locale: LocalePreference::Fixed(Locale::En), ..Settings::default() }).unwrap();
         assert_eq!(file.load().locale, LocalePreference::Fixed(Locale::En));
         std::fs::remove_dir_all(&dir).unwrap();
     }

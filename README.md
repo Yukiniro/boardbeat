@@ -24,6 +24,14 @@ BoardBeat is free and open source under the [MIT License](LICENSE). It plays a m
 | 输出设备 | 默认跟随系统。应用每 1 秒检查一次系统默认输出设备。默认设备变了就改用新设备，例如接上蓝牙耳机，或拔掉耳机。也可以在设置的「声音」里把「输出设备」固定为某一台。固定后，系统默认设备变了也不跟着换。这台设备拔掉后，音效暂停，列表里显示「未连接」。应用每 3 秒重试一次，设备接回后自动恢复，不会改用其他设备。选择保存在本机。切换设备时会试听一声。 |
 | 设置窗口 | 默认 1024 × 448。宽度达到 768 像素时，左侧是音色和音量，右侧是键盘。宽度小于 768 像素时，键盘改到音色和音量下面。最大化、全屏和最小化时的尺寸不会保存。下次打开时，应用恢复上次保存的窗口尺寸。 |
 
+## 应用更新
+
+BoardBeat 启动时和运行期间每 12 小时检查一次 [GitHub Releases](https://github.com/Yukiniro/boardbeat/releases)。从菜单栏或托盘打开更新项，或进入「设置 → 关于」手动检查。选择「稍后」不会下载。选择「更新并重启」后，下载和验签期间可继续打字，安装和重启时音效会短暂停止。
+
+**从 0.3.1 或更早版本升级**时，请先退出所有 BoardBeat 副本。Mac 用户下载对应芯片的 DMG，把应用替换到原来的位置，再从该位置打开。Windows 用户运行 x64 安装程序，沿用原安装目录。首个带更新器的正式版本需要手动安装一次。
+
+网络中断后可在「关于」重试并重新确认版本。验签失败时不会安装。若新版无法启动，请从发布页下载上一个可用版本，退出应用后覆盖安装，保留配置目录。本地开发包和没有内置更新公钥的构建只提供手动下载入口。
+
 ## 运行
 
 macOS 和 Windows 都需要 Rust stable（[rustup](https://rustup.rs)）、Node.js 20 或更高，以及 [pnpm](https://pnpm.io/installation)。`package.json` 的 `packageManager` 把 pnpm 固定在 `pnpm@12.29.0`。CI 用 `node@lts` 安装 Node.js。
@@ -91,9 +99,9 @@ pnpm run build:app
 ```
 
 - macOS 产物在 `target/release/bundle/macos/BoardBeat.app` 和 `target/release/bundle/dmg/`。默认使用临时签名，没有公证。第一次打开时，在 Finder 里右键点击应用，再选「打开」。
-- Windows 产物是 `target/release/bundle/nsis/` 下的安装程序。安装界面有简体中文和英文。当前没有代码签名。SmartScreen 可能提示「已保护你的电脑」。点击「更多信息」，再点击「仍要运行」。
+- Windows 产物是 `target/release/bundle/nsis/` 下的安装程序。安装界面提供简体中文、繁体中文和英文。安装包没有 Authenticode 签名，SmartScreen 或组织策略可能阻止运行。请核实来源并遵循系统安全提示。
 
-每个平台只能打包自己的产物。推送到 `main` 时，GitHub Actions 的 `build` 工作流会构建 macOS（Apple 芯片和 Intel）的 `.dmg` 和 Windows 的 NSIS 安装程序，放在该次运行的 Artifacts 里。也可以在 Actions 页面手动运行。推送 `v` 开头的标签时，`build` 创建一个草稿 Release，并附上这三个安装包。发布步骤写在[开发说明](docs/developing.md)。
+推送到 `main` 时，GitHub Actions 的 `build` 工作流会构建 macOS（Apple 芯片和 Intel）和 Windows x64 的安装包，放在该次运行的 Artifacts 里。受保护的正式标签构建还会生成签名更新包和清单，校验后创建草稿，最后由维护者手动发布。详见[发布指南](docs/release.md)。
 
 CI 的 macOS 包使用临时签名。更新后可能需要重新授权，步骤见上面的[输入监控](#macos-输入监控)。
 

@@ -244,7 +244,15 @@ async function check(browser, platform, width, height) {
     width: sheetWidth,
     height,
   });
-  assert.deepEqual(await dialog.getByRole("heading").allInnerTexts(), ["设置", "通用", "声音"]);
+  assert.deepEqual(await dialog.getByRole("heading").allInnerTexts(), [
+    "设置",
+    "通用",
+    "声音",
+    "关于",
+  ]);
+  await dialog.getByText("BoardBeat 0.3.1").waitFor();
+  await dialog.getByRole("button", { name: "检查更新" }).click();
+  await dialog.getByText("已是最新版本").waitFor();
   assert(await dialog.getByRole("switch", { name: "音效开关" }).isChecked());
   const login = dialog.getByRole("switch", { name: "开机自动启动" });
   await login.click();
@@ -254,6 +262,7 @@ async function check(browser, platform, width, height) {
   await page.locator("html.dark").waitFor();
   await theme.selectOption("system");
   await page.locator("html:not(.dark)").waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem("boardbeat.theme")), "system");
   await language("语言").selectOption("en");
   await dialog.getByRole("heading", { name: "Settings" }).waitFor();
   await kb.press("Escape");
@@ -285,8 +294,23 @@ async function check(browser, platform, width, height) {
   await checkOutputDevice();
   await page.evaluate(() => localStorage.setItem("keyboard-design", "ocean"));
   await page.evaluate(() => localStorage.setItem("keyboard-layout", "invalid"));
+  if (width === 1024) {
+    await page.evaluate(() => {
+      localStorage.removeItem("boardbeat.theme");
+      localStorage.setItem("keysound.theme", "dark");
+    });
+  }
   await page.reload();
   await board.waitFor();
+  if (width === 1024) {
+    assert.equal(await page.evaluate(() => localStorage.getItem("boardbeat.theme")), "dark");
+    await page.locator("html.dark").waitFor();
+    await page.evaluate(() => localStorage.setItem("boardbeat.theme", "system"));
+    await page.reload();
+    await board.waitFor();
+    await page.locator("html:not(.dark)").waitFor();
+    assert.equal(await page.evaluate(() => localStorage.getItem("keysound.theme")), "dark");
+  }
   assert.equal(await caps.count(), standard);
   await page.evaluate(() => document.fonts.ready);
   assert.equal(await board.getAttribute("data-design"), "classic");
@@ -477,16 +501,34 @@ async function check(browser, platform, width, height) {
   }
   if (height === 760) {
     await page.evaluate(() => {
-      window.__boardbeatMock.status.update = { version: "9.9.9", page: "" };
+      window.__boardbeatMock.setUpdate({
+        state: "available",
+        version: "9.9.9",
+        notes: "修复按键声音。",
+        canInstall: true,
+      });
     });
     await settings("设置").click();
     await dialog.getByRole("heading", { name: "关于" }).waitFor();
-    await dialog.getByRole("button", { name: "更新到 9.9.9" }).click();
+    await dialog.getByText("新版本 9.9.9").waitFor();
+    await dialog.getByRole("button", { name: "查看更新内容" }).click();
+    const notes = page.getByRole("dialog", { name: "更新内容" });
+    await notes.getByText("修复按键声音。").waitFor();
+    await notes.getByRole("button", { name: "打开发布页" }).click();
     assert(
       await page.evaluate(() =>
         window.__boardbeatMock.calls.some((call) => call.cmd === "open_update"),
       ),
     );
+    await dialog.getByRole("button", { name: "更新并重启" }).click();
+    assert(
+      await page.evaluate(() =>
+        window.__boardbeatMock.calls.some(
+          (call) => call.cmd === "install_update" && call.args.version === "9.9.9",
+        ),
+      ),
+    );
+    await dialog.getByText("正在下载更新").waitFor();
     await kb.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     await page.evaluate(() => {

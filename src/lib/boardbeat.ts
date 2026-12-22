@@ -26,6 +26,7 @@ export type OutputDevice = { id: string; name: string };
 
 export type Status = {
   platform: "macos" | "windows" | (string & {});
+  version: string;
   input: InputStatus;
   audio: AudioStatus;
   paused: boolean;
@@ -38,7 +39,7 @@ export type Status = {
   localePreference: LocalePreference;
   /** `null` follows the system default output. */
   outputDevice: OutputDevice | null;
-  update: { version: string; page: string } | null;
+  update: UpdateState;
   stats: {
     presses: number;
     releases: number;
@@ -50,6 +51,24 @@ export type Status = {
   };
   voicesPlayed: number;
 };
+
+export type UpdateState =
+  | { state: "idle" | "checking" | "current" }
+  | { state: "available"; version: string; notes: string; canInstall: boolean }
+  | { state: "downloading"; version: string; downloaded: number; total: number | null }
+  | { state: "verifying" | "installing"; version: string }
+  | {
+      state: "failed";
+      reason:
+        | "check"
+        | "manifest"
+        | "download"
+        | "signature"
+        | "install"
+        | "restore"
+        | "interrupted";
+      version: string | null;
+    };
 
 export const boardbeat = {
   status: () => invoke<Status>("get_status"),
@@ -67,5 +86,7 @@ export const boardbeat = {
   revealApp: () => invoke<void>("reveal_running_app"),
   openInputSettings: () => invoke<void>("open_input_settings"),
   openUpdate: () => invoke<void>("open_update"),
+  checkUpdate: () => invoke<void>("check_update"),
+  installUpdate: (version: string) => invoke<void>("install_update", { version }),
   restart: () => invoke<void>("restart_app"),
 };

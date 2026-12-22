@@ -26,3 +26,6 @@ dist-ssr
 # Rust
 target
 /out
+
+# Local updater signing key
+boardbeat.key

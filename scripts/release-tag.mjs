@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const syncScript = fileURLToPath(new URL("./sync-app-version.mjs", import.meta.url));
@@ -79,6 +79,12 @@ function releaseIsCurrent(tag, version) {
   return changelog.stdout.split("\n").includes(`## ${version}`);
 }
 
+function noteReleasedTag(tag) {
+  const output = process.env.GITHUB_OUTPUT;
+  if (!output) return;
+  appendFileSync(output, `tag=${tag}\n`);
+}
+
 function assertReady(branch) {
   const status = run("git", ["status", "--porcelain"]).stdout.trim();
   if (status.length > 0) {
@@ -127,6 +133,7 @@ function publishTag(tag, version) {
   }
   run("git", ["push", "origin", `refs/tags/${tag}`], { stdio: "inherit" });
   console.log(`released ${tag}`);
+  noteReleasedTag(tag);
 }
 
 const branch = baseBranch();
