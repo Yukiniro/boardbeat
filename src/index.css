@@ -365,20 +365,20 @@ label[for] {
 .volume-control svg {
   flex: none;
 }
-:is(.volume-control, .tray-volume) [data-slot="slider-track"] {
+:is(.volume-control, .tray-volume, .settings-sheet) [data-slot="slider-track"] {
   height: 6px;
   background: #818ba54a;
 }
-:is(.volume-control, .tray-volume) [data-slot="slider-range"] {
+:is(.volume-control, .tray-volume, .settings-sheet) [data-slot="slider-range"] {
   background: var(--control);
 }
-:is(.volume-control, .tray-volume) [data-slot="slider-thumb"] {
+:is(.volume-control, .tray-volume, .settings-sheet) [data-slot="slider-thumb"] {
   width: 17px;
   height: 17px;
   border: none;
   box-shadow: 0 1px 4px #0004;
 }
-:is(.volume-control, .tray-volume) [data-slot="slider-thumb"]:focus-visible {
+:is(.volume-control, .tray-volume, .settings-sheet) [data-slot="slider-thumb"]:focus-visible {
   outline: 2px solid var(--control);
   outline-offset: 2px;
 }

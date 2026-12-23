@@ -24,6 +24,11 @@ export type PackInfo = {
 
 export type OutputDevice = { id: string; name: string };
 
+export type IslandStyle = "classic" | "frost";
+
+/** What the desktop widget redraws with when either setting changes. */
+export type IslandLook = { size: number; style: IslandStyle };
+
 export type Status = {
   platform: "macos" | "windows" | (string & {});
   version: string;
@@ -37,6 +42,9 @@ export type Status = {
   /** `false` where the system cannot tell other apps' playback from BoardBeat's own. */
   mediaAvailable: boolean;
   island: boolean;
+  /** Widget size from 0 to 100; 50 is the original size. */
+  islandSize: number;
+  islandStyle: IslandStyle;
   volume: number;
   autostart: boolean;
   pack: PackInfo;
@@ -94,6 +102,8 @@ export const boardbeat = {
   setPauseOnMic: (enabled: boolean) => invoke<Status>("set_pause_on_mic", { enabled }),
   setPauseOnMedia: (enabled: boolean) => invoke<Status>("set_pause_on_media", { enabled }),
   setIsland: (island: boolean) => invoke<Status>("set_island", { island }),
+  setIslandSize: (size: number) => invoke<Status>("set_island_size", { size }),
+  setIslandStyle: (style: IslandStyle) => invoke<Status>("set_island_style", { style }),
   armIsland: () => invoke<void>("arm_island"),
   setAutostart: (enabled: boolean) => invoke<Status>("set_autostart", { enabled }),
   setPack: (id: string) => invoke<Status>("set_pack", { id }),
