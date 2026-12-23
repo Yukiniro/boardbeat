@@ -13,11 +13,13 @@ import { boardbeat, type IslandLook, type Status } from "@/lib/boardbeat";
 import { cardsOf, pauseSurface, setSurfaceCards, syncSurface } from "@/lib/surface";
 import { startTheme } from "@/lib/theme";
 import {
+  ISLAND_DEFAULT_SIZE,
   ISLAND_STAGE,
   islandBubblePose,
   islandLabel,
   islandPlateWidth,
   islandStage,
+  islandWidth,
   packIslandBubbles,
   spawnIslandBubble,
   stepIslandBubbles,
@@ -45,11 +47,11 @@ async function cursorSpot(): Promise<Spot | null> {
 }
 
 const lookOf = (status: Status): IslandLook => ({
-  width: status.islandWidth,
+  size: status.islandSize,
   style: status.islandStyle,
 });
 
-const scaleOf = (look: IslandLook) => look.width / ISLAND_STAGE.width;
+const scaleOf = (look: IslandLook) => islandWidth(look.size) / ISLAND_STAGE.width;
 
 /** The material follows the plate as keys come and go. */
 function followPlate(plate: HTMLDivElement | null) {
@@ -62,7 +64,10 @@ function followPlate(plate: HTMLDivElement | null) {
 function Island() {
   const [bubbles, setBubbles] = useState<IslandBubble[]>([]);
   const [now, setNow] = useState(0);
-  const [look, setLook] = useState<IslandLook>({ width: ISLAND_STAGE.width, style: "classic" });
+  const [look, setLook] = useState<IslandLook>({
+    size: ISLAND_DEFAULT_SIZE,
+    style: "classic",
+  });
   const bubblesRef = useRef<IslandBubble[]>([]);
   const lookRef = useRef(look);
   const nextId = useRef(0);
@@ -82,7 +87,7 @@ function Island() {
     const restyle = (next: IslandLook) => {
       if (stopped) return;
       const current = lookRef.current;
-      if (next.width === current.width && next.style === current.style) return;
+      if (next.size === current.size && next.style === current.style) return;
       lookRef.current = next;
       setLook(next);
     };
@@ -184,7 +189,7 @@ function Island() {
         const target = spot.current ?? (await cursorSpot());
         if (cancelled || !target) return;
         spot.current = target;
-        const stage = islandStage(look.width);
+        const stage = islandStage(look.size);
         await win.setSize(new LogicalSize(stage.width, stage.height));
         await win.setPosition(
           new LogicalPosition(
@@ -206,7 +211,7 @@ function Island() {
     return () => {
       cancelled = true;
     };
-  }, [visible, look.width]);
+  }, [visible, look.size]);
 
   if (!visible) return null;
   return (

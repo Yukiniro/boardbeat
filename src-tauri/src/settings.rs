@@ -15,37 +15,29 @@ pub struct OutputDevice {
     pub name: String,
 }
 
-/// The desktop widget's stage width in logical pixels. The height follows at
-/// 64/360, so every 45-pixel step keeps both sides whole.
+/// The desktop widget's size from 0 to 100. The widget page turns it into a
+/// stage width, with 50 at the original 360 pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(from = "serde_json::Value", into = "u32")]
-pub struct IslandWidth(u32);
+#[serde(from = "serde_json::Value", into = "u8")]
+pub struct IslandSize(u8);
 
-impl IslandWidth {
-    const MIN: u32 = 270;
-    const MAX: u32 = 540;
-    const STEP: u32 = 45;
-}
-
-impl Default for IslandWidth {
+impl Default for IslandSize {
     fn default() -> Self {
-        IslandWidth(360)
+        IslandSize(50)
     }
 }
 
-/// A width off the steps or out of range snaps to the nearest step.
-impl From<serde_json::Value> for IslandWidth {
+/// A size out of range is clamped, and a fraction rounds to the nearest whole size.
+impl From<serde_json::Value> for IslandSize {
     fn from(value: serde_json::Value) -> Self {
-        let Some(width) = value.as_f64().filter(|width| width.is_finite()) else { return Self::default() };
-        let (min, max, step) = (f64::from(Self::MIN), f64::from(Self::MAX), f64::from(Self::STEP));
-        let steps = ((width.clamp(min, max) - min) / step).round() as u32;
-        IslandWidth(Self::MIN + steps * Self::STEP)
+        let Some(size) = value.as_f64().filter(|size| size.is_finite()) else { return Self::default() };
+        IslandSize(size.clamp(0.0, 100.0).round() as u8)
     }
 }
 
-impl From<IslandWidth> for u32 {
-    fn from(width: IslandWidth) -> Self {
-        width.0
+impl From<IslandSize> for u8 {
+    fn from(size: IslandSize) -> Self {
+        size.0
     }
 }
 
@@ -80,7 +72,7 @@ pub struct Settings {
     pub pause_on_mic: bool,
     pub pause_on_media: bool,
     pub island: bool,
-    pub island_width: IslandWidth,
+    pub island_size: IslandSize,
     pub island_style: IslandStyle,
     pub pack: String,
     pub locale: LocalePreference,
@@ -99,7 +91,7 @@ impl Default for Settings {
             pause_on_mic: false,
             pause_on_media: false,
             island: true,
-            island_width: IslandWidth::default(),
+            island_size: IslandSize::default(),
             island_style: IslandStyle::Classic,
             pack: DEFAULT_PACK.to_owned(),
             locale: LocalePreference::System,
@@ -176,28 +168,27 @@ mod tests {
         assert_eq!(settings.locale, LocalePreference::System);
         assert_eq!(settings.output_device, None);
         assert_eq!(settings.window_size, None);
-        assert_eq!(u32::from(settings.island_width), 360);
+        assert_eq!(u8::from(settings.island_size), 50);
         assert_eq!(settings.island_style, IslandStyle::Classic);
     }
 
     #[test]
-    fn island_width_snaps_to_the_nearest_step() {
-        for (stored, width) in [
-            ("270", 270),
-            ("360", 360),
-            ("540", 540),
-            ("400", 405),
-            ("382.4", 360),
-            ("382.5", 405),
-            ("0", 270),
-            ("-90", 270),
-            ("10000", 540),
-            ("true", 360),
-            (r#""405""#, 360),
-            ("null", 360),
+    fn island_size_is_clamped_and_rounded() {
+        for (stored, size) in [
+            ("0", 0),
+            ("50", 50),
+            ("100", 100),
+            ("37.4", 37),
+            ("37.5", 38),
+            ("-5", 0),
+            ("250", 100),
+            ("1e9", 100),
+            ("true", 50),
+            (r#""40""#, 50),
+            ("null", 50),
         ] {
-            let settings = load("island-width", &format!(r#"{{ "pack": "mx-red", "islandWidth": {stored} }}"#));
-            assert_eq!(u32::from(settings.island_width), width, "{stored}");
+            let settings = load("island-size", &format!(r#"{{ "pack": "mx-red", "islandSize": {stored} }}"#));
+            assert_eq!(u8::from(settings.island_size), size, "{stored}");
             assert_eq!(settings.pack, "mx-red", "{stored}");
         }
     }
@@ -215,13 +206,13 @@ mod tests {
     fn island_size_and_style_round_trip() {
         let dir = temp_dir("island-look");
         let file = SettingsFile::new(&dir);
-        let width = IslandWidth::from(serde_json::json!(495));
-        file.save(&Settings { island_width: width, island_style: IslandStyle::Frost, ..Settings::default() }).unwrap();
+        let size = IslandSize::from(serde_json::json!(83));
+        file.save(&Settings { island_size: size, island_style: IslandStyle::Frost, ..Settings::default() }).unwrap();
         let json = std::fs::read_to_string(dir.join("settings.json")).unwrap();
-        assert!(json.contains(r#""islandWidth": 495"#), "{json}");
+        assert!(json.contains(r#""islandSize": 83"#), "{json}");
         assert!(json.contains(r#""islandStyle": "frost""#), "{json}");
         let settings = file.load();
-        assert_eq!((settings.island_width, settings.island_style), (width, IslandStyle::Frost));
+        assert_eq!((settings.island_size, settings.island_style), (size, IslandStyle::Frost));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

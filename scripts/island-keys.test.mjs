@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  ISLAND_DEFAULT_SIZE,
   ISLAND_STAGE,
-  ISLAND_WIDTH,
   islandCapWidth,
   islandLabel,
   islandPlateWidth,
   islandStage,
+  islandWidth,
   spawnIslandBubble,
   stepIslandBubbles,
 } from "../src/island-keys.ts";
+
+const sizes = Array.from({ length: 101 }, (_, size) => size);
 
 test("letters and digits use the character, and space stays blank", () => {
   assert.equal(islandLabel("KeyA", true), "A");
@@ -34,14 +37,24 @@ test("the seventh key drops the oldest, and a key leaves after its own life", ()
   );
 });
 
-test("every size step keeps the 360:64 stage in whole pixels", () => {
-  const sizes = [];
-  for (let width = ISLAND_WIDTH.min; width <= ISLAND_WIDTH.max; width += ISLAND_WIDTH.step) {
-    const { height } = islandStage(width);
-    sizes.push(`${width}x${height}`);
+test("size 0, 50 and 100 are the smallest, the original and the largest stage", () => {
+  assert.equal(ISLAND_DEFAULT_SIZE, 50);
+  assert.deepEqual(islandStage(0), { width: 270, height: 48 });
+  assert.deepEqual(islandStage(25), { width: 315, height: 56 });
+  assert.deepEqual(islandStage(ISLAND_DEFAULT_SIZE), ISLAND_STAGE);
+  assert.deepEqual(islandStage(75), { width: 450, height: 80 });
+  assert.deepEqual(islandStage(100), { width: 540, height: 96 });
+});
+
+test("a bigger size never makes a smaller widget, and every stage is in whole pixels", () => {
+  let previous = 0;
+  for (const size of sizes) {
+    const { width, height } = islandStage(size);
+    assert.ok(width >= previous, `${size}`);
+    assert.ok(Number.isInteger(width) && Number.isInteger(height), `${size}`);
+    assert.ok(Math.abs(height - (width * 64) / 360) <= 0.5, `${size}`);
+    previous = width;
   }
-  assert.deepEqual(sizes, ["270x48", "315x56", "360x64", "405x72", "450x80", "495x88", "540x96"]);
-  assert.deepEqual(islandStage(ISLAND_STAGE.width), ISLAND_STAGE);
 });
 
 test("the default size lays keys out as before", () => {
@@ -78,7 +91,7 @@ test("every length scales with the stage, so the row looks the same at any size"
     return frames;
   };
   const base = run(1);
-  for (let width = ISLAND_WIDTH.min; width <= ISLAND_WIDTH.max; width += ISLAND_WIDTH.step) {
+  for (const width of sizes.map(islandWidth)) {
     const scale = width / ISLAND_STAGE.width;
     const scaled = run(scale);
     assert.equal(scaled.length, base.length, `${width}`);
@@ -96,7 +109,7 @@ test("every length scales with the stage, so the row looks the same at any size"
 });
 
 test("the row stays centered on the stage at every size", () => {
-  for (let width = ISLAND_WIDTH.min; width <= ISLAND_WIDTH.max; width += ISLAND_WIDTH.step) {
+  for (const width of sizes.map(islandWidth)) {
     const scale = width / ISLAND_STAGE.width;
     let bubbles = [];
     for (const [index, label] of ["Q", "W", "Enter"].entries()) {

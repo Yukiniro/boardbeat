@@ -124,7 +124,7 @@ pnpm run playwright -- scripts/check-keyboard.cjs
 
 检查脚本用系统里的 Google Chrome（`channel: "chrome"`）。运行检查的机器需要能启动 `google-chrome`。
 
-页面脚本执行前注入 `scripts/tauri-mock.js`。它补上前端用到的 `window.__TAURI_INTERNALS__`：`invoke`、`transformCallback`、`unregisterCallback`、`convertFileSrc`，以及 `metadata.currentWindow` / `metadata.currentWebview`。`invoke` 覆盖 `src/lib/boardbeat.ts` 里的全部命令，以及 `listen` 走的 `plugin:event|*`、主题和桌面组件窗口走的 `plugin:window|*`。Node 一侧用 `scripts/tauri-mock.cjs` 的 `injectTauriMock(page, options)`，会先写入 `window.__BOARDBEAT_TAURI_MOCK__`，再注入这份脚本。`options` 可以改 `platform`、`packs`、`locale`、`island`、`islandWidth`、`islandStyle`、`windowLabel`、`outputDevices`、`outputDevice` 等。`frost: true` 让 `set_window_surface` 回答系统材质已就位，页面改用半透明霜面；默认回答没有材质，页面用不透明底。`mediaAvailable: false` 模拟分不出谁在播放的旧版 macOS，播放时暂停的开关不能开启。注入后，页面上可以用 `window.__boardbeatMock.emit("key-strike", "KeyA")` 模拟桌面组件收到的按键，用 `window.selectFromTray`、`window.setAudioState`、`window.setInputState` 改模拟状态。`window.setMicActive` 和 `window.setMediaActive` 模拟麦克风占用和其他应用播放，传 `true`、`false` 或表示无法判断的 `null`。`window.setOutputDevices(devices)` 模拟插拔输出设备：传入系统此刻提供的设备列表。选定的设备不在列表里时，模拟的音频状态变为不可用。
+页面脚本执行前注入 `scripts/tauri-mock.js`。它补上前端用到的 `window.__TAURI_INTERNALS__`：`invoke`、`transformCallback`、`unregisterCallback`、`convertFileSrc`，以及 `metadata.currentWindow` / `metadata.currentWebview`。`invoke` 覆盖 `src/lib/boardbeat.ts` 里的全部命令，以及 `listen` 走的 `plugin:event|*`、主题和桌面组件窗口走的 `plugin:window|*`。Node 一侧用 `scripts/tauri-mock.cjs` 的 `injectTauriMock(page, options)`，会先写入 `window.__BOARDBEAT_TAURI_MOCK__`，再注入这份脚本。`options` 可以改 `platform`、`packs`、`locale`、`island`、`islandSize`、`islandStyle`、`windowLabel`、`outputDevices`、`outputDevice` 等。`frost: true` 让 `set_window_surface` 回答系统材质已就位，页面改用半透明霜面；默认回答没有材质，页面用不透明底。`mediaAvailable: false` 模拟分不出谁在播放的旧版 macOS，播放时暂停的开关不能开启。注入后，页面上可以用 `window.__boardbeatMock.emit("key-strike", "KeyA")` 模拟桌面组件收到的按键，用 `window.selectFromTray`、`window.setAudioState`、`window.setInputState` 改模拟状态。`window.setMicActive` 和 `window.setMediaActive` 模拟麦克风占用和其他应用播放，传 `true`、`false` 或表示无法判断的 `null`。`window.setOutputDevices(devices)` 模拟插拔输出设备：传入系统此刻提供的设备列表。选定的设备不在列表里时，模拟的音频状态变为不可用。
 
 ```js
 const { chromium } = require("playwright");
@@ -136,9 +136,9 @@ await injectTauriMock(page, { platform: "windows" });
 await page.goto("http://127.0.0.1:5391");
 ```
 
-桌面组件页面是 `http://127.0.0.1:5391/island.html`。注入时把 `windowLabel` 设成 `"island"`。在这个页面上调用 `set_island_width` 或 `set_island_style`，模拟会像后端一样发出 `boardbeat://island-changed`，组件不等下一次按键就换尺寸和样式。
+桌面组件页面是 `http://127.0.0.1:5391/island.html`。注入时把 `windowLabel` 设成 `"island"`。在这个页面上调用 `set_island_size` 或 `set_island_style`，模拟会像后端一样发出 `boardbeat://island-changed`，组件不等下一次按键就换尺寸和样式。
 
-`scripts/check-keyboard.cjs` 在浏览器里模拟 Tauri 接口，检查两种平台布局和七种窗口尺寸下的音色切换、设置面板、输出设备的选择与插拔、麦克风和播放时自动暂停、组合键、连击、失焦、鼠标试听和减少动态效果。`check:update` 还覆盖发现更新、稍后、进度、验签、安装、失败、重试、托盘入口、三种语言与深浅主题。`check:frost` 检查设置窗口、设置抽屉、下拉菜单、详情对话框和托盘在有无系统材质、深浅外观、减少透明度和增强对比度下的底色，托盘交给原生侧的卡片位置和圆角，以及托盘跟着设置窗口切换外观。截图放在 `out/frost-ui`，可用 `BOARDBEAT_FROST_SHOTS` 改目录。`check:island` 检查设置里桌面组件尺寸和样式两行的顺序、七档取值、键盘和拖动、关闭组件后的禁用态及繁中和英文的窄窗口；桌面组件页面在三种尺寸下的窗口大小、重新居中和键帽缩放，经典样式从不请求系统材质，毛玻璃底板交给原生侧的卡片位置和圆角、深浅外观和不透明回退。截图放在 `out/island-ui`，可用 `BOARDBEAT_ISLAND_SHOTS` 改目录。浏览器里看不到系统材质本身。可通过 `BOARDBEAT_TEST_URL` 和 `BOARDBEAT_UPDATE_SHOTS` 指定地址和截图目录。实际音频、系统级输入和替换安装仍要在原生应用里验证。
+`scripts/check-keyboard.cjs` 在浏览器里模拟 Tauri 接口，检查两种平台布局和七种窗口尺寸下的音色切换、设置面板、输出设备的选择与插拔、麦克风和播放时自动暂停、组合键、连击、失焦、鼠标试听和减少动态效果。`check:update` 还覆盖发现更新、稍后、进度、验签、安装、失败、重试、托盘入口、三种语言与深浅主题。`check:frost` 检查设置窗口、设置抽屉、下拉菜单、详情对话框和托盘在有无系统材质、深浅外观、减少透明度和增强对比度下的底色，托盘交给原生侧的卡片位置和圆角，以及托盘跟着设置窗口切换外观。截图放在 `out/frost-ui`，可用 `BOARDBEAT_FROST_SHOTS` 改目录。`check:island` 检查设置里桌面组件尺寸和样式两行的顺序、0 到 100 的滑杆不显示像素尺寸、键盘和拖动、关闭组件后的禁用态及繁中和英文的窄窗口；桌面组件页面在三种尺寸下的窗口大小、重新居中和键帽缩放，经典样式从不请求系统材质，毛玻璃底板交给原生侧的卡片位置和圆角、深浅外观和不透明回退。截图放在 `out/island-ui`，可用 `BOARDBEAT_ISLAND_SHOTS` 改目录。浏览器里看不到系统材质本身。可通过 `BOARDBEAT_TEST_URL` 和 `BOARDBEAT_UPDATE_SHOTS` 指定地址和截图目录。实际音频、系统级输入和替换安装仍要在原生应用里验证。
 
 ## 实机验收清单
 
@@ -163,7 +163,7 @@ await page.goto("http://127.0.0.1:5391");
 - 托盘的主卡片和展开的音色列表各自模糊桌面，两张卡片之间和四周仍是清晰的桌面。打开、收起、展开和关闭时，模糊区域跟着卡片，不残留
 - 打开 macOS「降低透明度」或「增加对比度」、Windows「透明效果」关闭或高对比度后，切回应用，设置窗口和托盘都是不透明底
 - 在设置里切换深浅外观，已打开的托盘跟着变
-- 桌面组件七档尺寸都清晰，经典样式在 360 × 64 时和改动前一样。打字时拖动尺寸滑杆，组件在原屏幕顶部重新居中，键帽跟着缩放，不闪烁、不跳到别的屏幕
+- 桌面组件尺寸在 0、50、100 时都清晰，经典样式在默认的 50 时和改动前一样。打字时拖动尺寸滑杆，组件在原屏幕顶部重新居中，键帽跟着缩放，不闪烁、不跳到别的屏幕
 - 毛玻璃样式的底板透出模糊桌面，底板四周仍是清晰的桌面，键帽进出时模糊区域跟着底板，组件隐藏后不残留。切回经典后不再有模糊
 - 毛玻璃样式下，点击组件和底板都穿过去落到下面的窗口。Windows 11 上底板下的模糊层也不挡点击
 - 打开降低透明度、增加对比度或在 Windows 10 上，毛玻璃底板是不透明底。深浅外观切换时，组件跟着变

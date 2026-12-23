@@ -1,16 +1,30 @@
 const ISLAND_LIMIT = 6;
 export const ISLAND_LIFE = 0.94;
-/** The stage at the default width. Every length here is drawn at this size times `scale`. */
+/** The stage at the default size. Every length here is drawn at this size times `scale`. */
 export const ISLAND_STAGE = { width: 360, height: 64 };
-export const ISLAND_WIDTH = { min: 270, max: 540, step: 45 };
+export const ISLAND_DEFAULT_SIZE = 50;
+const SMALLEST_WIDTH = 270;
+const LARGEST_WIDTH = 540;
 const GAP = 5;
 const ANCHOR_Y = 30;
 const RISE = 10;
 const PLATE_PADDING = 10;
 
-/** The stage keeps the 360:64 shape at every width. */
-export function islandStage(width: number) {
-  return { width, height: (width * ISLAND_STAGE.height) / ISLAND_STAGE.width };
+/** Size 0 to 100 as a stage width: 0 is 270, the default 50 is 360 and 100 is 540. */
+export function islandWidth(size: number) {
+  const width =
+    size <= ISLAND_DEFAULT_SIZE
+      ? SMALLEST_WIDTH + ((ISLAND_STAGE.width - SMALLEST_WIDTH) * size) / ISLAND_DEFAULT_SIZE
+      : ISLAND_STAGE.width +
+        ((LARGEST_WIDTH - ISLAND_STAGE.width) * (size - ISLAND_DEFAULT_SIZE)) /
+          (100 - ISLAND_DEFAULT_SIZE);
+  return Math.round(width);
+}
+
+/** The window for a size, in whole pixels and the 360:64 shape. */
+export function islandStage(size: number) {
+  const width = islandWidth(size);
+  return { width, height: Math.round((width * ISLAND_STAGE.height) / ISLAND_STAGE.width) };
 }
 
 export type IslandBubble = {

@@ -24,10 +24,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { ISLAND_WIDTH, islandStage } from "@/island-keys";
 import { autoPauseNotice, boardbeat, type OutputDevice, type Status } from "@/lib/boardbeat";
 import { initialLocale, t } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
 
 const POLL_MS = 1000;
 const inputIssue = {
@@ -135,7 +133,6 @@ export default function App() {
   const enabled = !status.paused;
   const autoPaused = autoPauseNotice(status);
   const shownVolume = volume ?? status.volume;
-  const islandSize = islandStage(islandDraft ?? status.islandWidth);
 
   const issue = status.audio.state === "unavailable" ? "noAudio" : inputIssue[status.input.state];
 
@@ -265,29 +262,18 @@ export default function App() {
             />
           </SettingsRow>
           <SettingsRow label={t(locale, "islandSize")} disabled={!status.island}>
-            <span className="flex min-w-0 flex-1 items-center gap-3">
-              <Slider
-                value={[islandSize.width]}
-                min={ISLAND_WIDTH.min}
-                max={ISLAND_WIDTH.max}
-                step={ISLAND_WIDTH.step}
-                disabled={!status.island}
-                aria-label={t(locale, "islandSize")}
-                onValueChange={([width]) => {
-                  setIslandDraft(width);
-                  run(() => boardbeat.setIslandWidth(width));
-                }}
-                onValueCommit={() => setIslandDraft(null)}
-              />
-              <span
-                className={cn(
-                  "shrink-0 font-mono text-xs font-semibold tabular-nums",
-                  !status.island && "text-muted-foreground",
-                )}
-              >
-                {islandSize.width}×{islandSize.height}
-              </span>
-            </span>
+            <Slider
+              value={[islandDraft ?? status.islandSize]}
+              max={100}
+              step={1}
+              disabled={!status.island}
+              aria-label={t(locale, "islandSize")}
+              onValueChange={([size]) => {
+                setIslandDraft(size);
+                run(() => boardbeat.setIslandSize(size));
+              }}
+              onValueCommit={() => setIslandDraft(null)}
+            />
           </SettingsRow>
           <SelectSetting
             label={t(locale, "islandStyle")}

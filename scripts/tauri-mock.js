@@ -105,7 +105,7 @@
     mediaActive: false,
     mediaAvailable: options.mediaAvailable ?? true,
     island: options.island ?? true,
-    islandWidth: options.islandWidth ?? 360,
+    islandSize: options.islandSize ?? 50,
     islandStyle: options.islandStyle ?? "classic",
     volume: options.volume ?? 0.6,
     autostart: options.autostart ?? false,
@@ -255,17 +255,16 @@
     if (cmd === "set_pause_on_media") status.pauseOnMedia = args.enabled && status.mediaAvailable;
     if (cmd === "set_paused") status.paused = args.paused;
     if (cmd === "set_island") status.island = args.island;
-    // Like the backend: snap to the 45px steps, and tell the widget.
-    if (cmd === "set_island_width" || cmd === "set_island_style") {
-      if (cmd === "set_island_width") {
-        const width = Number.isFinite(args.width) ? args.width : 360;
-        status.islandWidth =
-          270 + Math.round((Math.min(540, Math.max(270, width)) - 270) / 45) * 45;
+    // Like the backend: clamp and round the size, and tell the widget.
+    if (cmd === "set_island_size" || cmd === "set_island_style") {
+      if (cmd === "set_island_size") {
+        const size = Number.isFinite(args.size) ? args.size : 50;
+        status.islandSize = Math.round(Math.min(100, Math.max(0, size)));
       } else {
         status.islandStyle = args.style === "frost" ? "frost" : "classic";
       }
       emitEvent("boardbeat://island-changed", {
-        width: status.islandWidth,
+        size: status.islandSize,
         style: status.islandStyle,
       });
     }
@@ -316,7 +315,7 @@
       cmd === "set_pause_on_media" ||
       cmd === "set_paused" ||
       cmd === "set_island" ||
-      cmd === "set_island_width" ||
+      cmd === "set_island_size" ||
       cmd === "set_island_style" ||
       cmd === "set_locale" ||
       cmd === "set_output_device" ||

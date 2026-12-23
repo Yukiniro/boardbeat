@@ -7,7 +7,6 @@ const { injectTauriMock } = require("./tauri-mock.cjs");
 const url = process.env.BOARDBEAT_TEST_URL ?? "http://127.0.0.1:5391";
 const shotDir = process.env.BOARDBEAT_ISLAND_SHOTS ?? path.join("out", "island-ui");
 
-const sizes = ["270×48", "315×56", "360×64", "405×72", "450×80", "495×88", "540×96"];
 const generalRows = [
   "打字音效",
   "开机自动启动",
@@ -91,6 +90,10 @@ async function openSheet(page) {
   return sheet;
 }
 
+function sizeAt(sheet, size) {
+  return sheet.locator(`[role="slider"][aria-valuenow="${size}"]`).waitFor();
+}
+
 function rowLabels(sheet) {
   return sheet
     .locator("section")
@@ -108,24 +111,30 @@ async function checkSettings(browser) {
   assert.deepEqual(await rowLabels(sheet), generalRows);
   const slider = sheet.getByRole("slider", { name: "桌面组件尺寸" });
   const select = sheet.getByRole("combobox", { name: "桌面组件样式" });
-  assert.equal(await slider.getAttribute("aria-valuemin"), "270");
-  assert.equal(await slider.getAttribute("aria-valuemax"), "540");
-  assert.equal(await slider.getAttribute("aria-valuenow"), "360");
-  await sheet.getByText("360×64", { exact: true }).waitFor();
+  assert.equal(await slider.getAttribute("aria-valuemin"), "0");
+  assert.equal(await slider.getAttribute("aria-valuemax"), "100");
+  assert.equal(await slider.getAttribute("aria-valuenow"), "50");
+  // Only the slider: no pixel size next to it.
+  const sizeRow = slider.locator("xpath=ancestor::label");
+  assert.equal(await sizeRow.textContent(), "桌面组件尺寸");
   assert.equal(await select.inputValue(), "classic");
   assert.deepEqual(await select.locator("option").allTextContents(), ["经典", "毛玻璃"]);
   await shot(page, "settings-light.png", sheet);
 
   await slider.focus();
   await page.keyboard.press("Home");
-  await sheet.getByText(sizes[0], { exact: true }).waitFor();
-  for (const size of sizes.slice(1)) {
+  await sizeAt(sheet, 0);
+  for (const size of [1, 2, 3]) {
     await page.keyboard.press("ArrowRight");
-    await sheet.getByText(size, { exact: true }).waitFor();
+    await sizeAt(sheet, size);
   }
+  await page.keyboard.press("End");
+  await sizeAt(sheet, 100);
+  await page.keyboard.press("PageDown");
+  await sizeAt(sheet, 90);
   assert.deepEqual(
-    (await calls(page, "set_island_width")).map(({ width }) => width),
-    [270, 315, 360, 405, 450, 495, 540],
+    (await calls(page, "set_island_size")).map(({ size }) => size),
+    [0, 1, 2, 3, 100, 90],
   );
 
   const track = await sheet.locator('[data-slot="slider-track"]').boundingBox();
@@ -134,8 +143,10 @@ async function checkSettings(browser) {
   await page.mouse.down();
   await page.mouse.move(track.x + track.width * 0.4, track.y + track.height / 2, { steps: 8 });
   await page.mouse.up();
-  await sheet.getByText("360×64", { exact: true }).waitFor();
-  assert.equal((await calls(page, "set_island_width")).at(-1).width, 360);
+  await page.waitForTimeout(100);
+  const dragged = Number(await slider.getAttribute("aria-valuenow"));
+  assert.ok(dragged >= 35 && dragged <= 45, `dragged to ${dragged}`);
+  assert.equal((await calls(page, "set_island_size")).at(-1).size, dragged);
 
   await select.selectOption("frost");
   assert.deepEqual(await calls(page, "set_island_style"), [{ style: "frost" }]);
@@ -144,7 +155,7 @@ async function checkSettings(browser) {
   await page.keyboard.press("Escape");
   await sheet.waitFor({ state: "detached" });
   sheet = await openSheet(page);
-  await sheet.getByText("360×64", { exact: true }).waitFor();
+  await sizeAt(sheet, dragged);
   assert.equal(await sheet.getByRole("combobox", { name: "桌面组件样式" }).inputValue(), "frost");
 
   await sheet.getByRole("switch", { name: "桌面组件" }).click();
@@ -155,7 +166,6 @@ async function checkSettings(browser) {
   const muted = await style(label("桌面组件尺寸"), "color");
   assert.notEqual(muted, await style(label("桌面组件"), "color"));
   assert.equal(await style(label("桌面组件样式"), "color"), muted);
-  assert.equal(await style(label("360×64"), "color"), muted);
   await shot(page, "settings-widget-off.png", sheet);
   await sheet.getByRole("switch", { name: "桌面组件" }).click();
   await sheet.locator('[data-slot="slider"]:not([data-disabled])').waitFor();
@@ -163,16 +173,12 @@ async function checkSettings(browser) {
 
   const saved = await open(browser, {
     viewport: { width: 1024, height: 560 },
-    islandWidth: 495,
+    islandSize: 83,
     islandStyle: "frost",
     theme: "dark",
   });
   sheet = await openSheet(saved);
-  await sheet.getByText("495×88", { exact: true }).waitFor();
-  assert.equal(
-    await sheet.getByRole("slider", { name: "桌面组件尺寸" }).getAttribute("aria-valuenow"),
-    "495",
-  );
+  await sizeAt(sheet, 83);
   await shot(saved, "settings-dark.png", sheet);
   await saved.context().close();
 
@@ -244,7 +250,7 @@ async function checkClassic(browser) {
   assert.equal(await style(page.locator("body"), "backgroundColor"), transparent);
 
   // The backend tells a widget that is up about a new size right away.
-  await invoke(page, "set_island_width", { width: 540 });
+  await invoke(page, "set_island_size", { size: 100 });
   await page.waitForFunction(
     () => document.querySelector(".island")?.getBoundingClientRect().width === 540,
   );
@@ -261,7 +267,7 @@ async function checkClassic(browser) {
   assert.ok(Math.abs((await rowCenter(page)) - 270) < 3);
   assert.equal((await calls(page, "plugin:window|show")).length, 1);
 
-  await invoke(page, "set_island_width", { width: 270 });
+  await invoke(page, "set_island_size", { size: 0 });
   await page.waitForFunction(
     () => document.querySelector(".island")?.getBoundingClientRect().width === 270,
   );
@@ -306,7 +312,7 @@ async function checkFrost(browser) {
         .cards[0]?.width === 108,
   );
 
-  await invoke(page, "set_island_width", { width: 450 });
+  await invoke(page, "set_island_size", { size: 75 });
   await page.waitForFunction(
     () =>
       window.__boardbeatMock.calls.filter(({ cmd }) => cmd === "set_window_surface").at(-1)?.args
@@ -386,8 +392,8 @@ function runFrames(page, until) {
   }, until);
 }
 
-async function islandShot(browser, name, { width, keys, ...options }) {
-  const page = await openIsland(browser, { islandWidth: width, init: fixedClock, ...options });
+async function islandShot(browser, name, { size, width, keys, ...options }) {
+  const page = await openIsland(browser, { islandSize: size, init: fixedClock, ...options });
   for (const [index, key] of keys.entries()) {
     await runFrames(page, index * 60);
     await strike(page, key);
@@ -408,23 +414,30 @@ async function islandShot(browser, name, { width, keys, ...options }) {
 
 async function shots(browser) {
   const keys = ["ShiftLeft", "KeyB", "KeyE", "KeyA", "KeyT", "Space"];
-  for (const width of [270, 360, 540]) {
-    await islandShot(browser, `island-classic-${width}.png`, { width, keys });
-    await islandShot(browser, `island-frost-light-${width}.png`, {
+  for (const [size, width] of [
+    [0, 270],
+    [50, 360],
+    [100, 540],
+  ]) {
+    await islandShot(browser, `island-classic-size-${size}.png`, { size, width, keys });
+    await islandShot(browser, `island-frost-light-size-${size}.png`, {
+      size,
       width,
       keys,
       frost: true,
       islandStyle: "frost",
     });
   }
-  await islandShot(browser, "island-frost-dark-360.png", {
+  await islandShot(browser, "island-frost-dark-size-50.png", {
+    size: 50,
     width: 360,
     keys,
     frost: true,
     islandStyle: "frost",
     theme: "dark",
   });
-  await islandShot(browser, "island-frost-solid-360.png", {
+  await islandShot(browser, "island-frost-solid-size-50.png", {
+    size: 50,
     width: 360,
     keys,
     islandStyle: "frost",

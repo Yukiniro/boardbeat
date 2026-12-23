@@ -24,7 +24,7 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 use engine::{AudioStatus, AutoPause, Command, EngineHandle, PreviewEdge};
 use i18n::{Locale, LocalePreference, messages};
-use settings::{DEFAULT_PACK, IslandStyle, IslandWidth, OutputDevice, Settings, SettingsFile, clamp_volume};
+use settings::{DEFAULT_PACK, IslandSize, IslandStyle, OutputDevice, Settings, SettingsFile, clamp_volume};
 use update::UpdateState;
 
 const SOUNDS_RESOURCE: &str = "sounds";
@@ -90,7 +90,7 @@ struct Status {
     media_active: Option<bool>,
     media_available: bool,
     island: bool,
-    island_width: IslandWidth,
+    island_size: IslandSize,
     island_style: IslandStyle,
     volume: f32,
     autostart: bool,
@@ -120,7 +120,7 @@ impl AppState {
             media_active: engine.media_active,
             media_available: self.media_available,
             island: settings.island,
-            island_width: settings.island_width,
+            island_size: settings.island_size,
             island_style: settings.island_style,
             volume: settings.volume,
             autostart: *self.autostart.lock().unwrap(),
@@ -358,19 +358,19 @@ fn set_island(app: AppHandle, state: State<'_, AppState>, island: bool) -> Statu
 
 #[derive(Clone, Serialize)]
 struct IslandLook {
-    width: IslandWidth,
+    size: IslandSize,
     style: IslandStyle,
 }
 
 /// The widget otherwise reads its settings only when a key is struck.
 fn restyle_island(app: &AppHandle, settings: &Settings) {
-    let look = IslandLook { width: settings.island_width, style: settings.island_style };
+    let look = IslandLook { size: settings.island_size, style: settings.island_style };
     let _ = app.emit_to("island", ISLAND_CHANGED, look);
 }
 
 #[tauri::command]
-fn set_island_width(app: AppHandle, state: State<'_, AppState>, width: IslandWidth) -> Status {
-    restyle_island(&app, &state.update_settings(|s| s.island_width = width));
+fn set_island_size(app: AppHandle, state: State<'_, AppState>, size: IslandSize) -> Status {
+    restyle_island(&app, &state.update_settings(|s| s.island_size = size));
     state.status()
 }
 
@@ -730,7 +730,7 @@ pub fn run() {
             set_pause_on_mic,
             set_pause_on_media,
             set_island,
-            set_island_width,
+            set_island_size,
             set_island_style,
             arm_island,
             set_autostart,
