@@ -5,7 +5,7 @@ members = ["crates/core", "crates/input", "src-tauri"]
 [workspace.package]
 edition = "2024"
 license = "MIT"
-version = "0.4.0"
+version = "0.5.0"
 
 [workspace.dependencies]
 boardbeat-core = { path = "crates/core" }
