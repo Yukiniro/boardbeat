@@ -10,6 +10,8 @@ BoardBeat 常驻 macOS 菜单栏和 Windows 系统托盘。你在任何应用里
 
 BoardBeat is free and open source under the [MIT License](LICENSE). It plays a mechanical-keyboard recording on every key press and release, from the macOS menu bar and the Windows system tray. The idea comes from [KuroCat](https://github.com/qianyiai/kurocat). It is built with Rust and Tauri. It reads which physical key moved. It does not record what you type.
 
+官网首页在 [`website/`](website/)。用浏览器打开 `website/index.html`，或在该目录启动任意静态服务器。下载按钮指向 [GitHub Releases v0.5.0](https://github.com/Yukiniro/boardbeat/releases/tag/v0.5.0)。
+
 ## 核心特性
 
 | 特性 | 说明 |
