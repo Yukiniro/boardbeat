@@ -6,7 +6,7 @@ BoardBeat 常驻 macOS 菜单栏和 Windows 系统托盘。你在任何应用里
 
 灵感来自 [KuroCat](https://github.com/qianyiai/kurocat)。KuroCat 用桌面上的小猫跟上每一次敲击。BoardBeat 用机械键盘的声音做这件事，并留在菜单栏或托盘里。
 
-它只旁听键盘事件，不拦截，也不修改。原来的应用照常收到输入。它只读取哪个物理键按下或松开，不记录、不保存、不上传你输入的内容。播放的是机械键盘录音。不同音色的响度对齐到同一水平。录音来自 Freesound 上的 CC0 素材，出处在[音源](#音源)。
+它只旁听键盘事件，不拦截，也不修改。原来的应用照常收到输入。它只读取哪个物理键按下或松开，不记录、不保存、不上传你输入的内容。播放的是机械键盘录音。BoardBeat 支持多种音色。不同音色的响度对齐到同一水平。录音来自 Freesound 上的 CC0 素材，出处在[音源](#音源)。
 
 BoardBeat is free and open source under the [MIT License](LICENSE). It plays a mechanical-keyboard recording on every key press and release, from the macOS menu bar and the Windows system tray. The idea comes from [KuroCat](https://github.com/qianyiai/kurocat). It is built with Rust and Tauri. It reads which physical key moved. It does not record what you type.
 
@@ -16,7 +16,7 @@ BoardBeat is free and open source under the [MIT License](LICENSE). It plays a m
 | --- | --- |
 | 按下和回弹 | 按下时一声，松开时一声回弹。长按触发的自动重复不会再出声。 |
 | 只听不记 | 只读取哪个物理键按下或松开。不拦截输入。不记录、不保存、不上传你输入的内容。 |
-| 音色 | 播放机械键盘录音。不同音色的响度对齐到同一水平。在设置窗口或托盘的「音色」里切换，立即生效。点击大键帽可以重复试听。左右箭头和色点用来切换音色并试听。每次敲击随机选一条录音，并轻微改变响度和音高。同一条录音不会连续出现两次。每个键有固定的微小音高差。左手区偏左，右手区偏右。 |
+| 音色 | BoardBeat 支持多种音色。播放机械键盘录音。不同音色的响度对齐到同一水平。在设置窗口或托盘的「音色」里切换，立即生效。点击大键帽可以重复试听。左右箭头和色点用来切换音色并试听。每次敲击随机选一条录音，并轻微改变响度和音高。同一条录音不会连续出现两次。每个键有固定的微小音高差。左手区偏左，右手区偏右。 |
 | 哪些键出声 | 字母、数字、符号、功能键、方向键、左右修饰键和小键盘都会出声。Windows 上的 Print Screen、Scroll Lock 和 Pause 也会出声。空格、回车、小键盘 Enter、退格和修饰键各用自己的样本。其余键共用普通键样本。 |
 | 键盘试听 | 可以选择配列和外观。默认是标准配列，macOS 为 80 键，Windows 为 79 键。也可以选 68 键紧凑、87 键无数字区或 104 键全尺寸。每种配列可以搭配「经典」或「轻薄」。两项分别保存在本机，不改变音色、音量和真实输入。画面上没有的键仍然会出声。敲击时键帽下沉并高亮，松手回弹。点击键帽可以试听。按住多久，回弹声就隔多久播放。关闭音效后仍可点击试听。窗口失焦时，应用清除高亮。 |
 | 连续试听 | 在「键盘试听」旁点击播放，按固定节奏试听约 4.5 秒。普通键、空格、退格和回车随声音下沉、回弹。再次点击、切换音色或配列、窗口失焦都会停止。试听不向任何应用输入文字。 |
@@ -113,24 +113,13 @@ CI 的 macOS 包使用临时签名。更新后可能需要重新授权，步骤�
 
 ## 音源
 
-内置录音来自以 CC0 1.0 发布的 Freesound 录音。
+BoardBeat 支持多种音色。内置录音来自以 CC0 1.0 发布的 Freesound 录音。作者和出处写在各音色包的 `pack.json` 里。
 
-| 音色 | 录音 | 作者 |
-| --- | --- | --- |
-| 青轴（MX Blue） | [Mechanical Keyboard 'Cherry Blue Switches'](https://freesound.org/s/382057/) | EricsSoundschmiede |
-| 茶轴（MX Brown） | [Mechanical Keyboard Cherry MX Brown](https://freesound.org/s/400167/) | majod |
-| 红轴（MX Red） | [Keyboard clicking typing Cherry Red Mechanical](https://freesound.org/s/499773/) | handygaber |
-| 黑轴（MX Black） | [leopold fc980m pd cherry mx black.flac](https://freesound.org/s/628325/) | ujonathan |
-| 静电容（HHKB Topre） | [Keyboard Typing 7 (HHKB, Topre)](https://freesound.org/s/546164/) | grcekh |
-| 屈曲弹簧（Buckling Spring） | [buckling spring keyboard typing](https://freesound.org/s/551404/) | nakkivene66 |
-| 橘轴（Alps Orange） | [Typing on Apple Standard Keyboard (ALPS SKCM Orange)](https://freesound.org/s/680714/) | robni7 |
-| 打字机（Typewriter） | [Typewriter Typing 04](https://freesound.org/s/801121/) | nvmbky |
-
-MX Blue 用的是 [Keyslam 示例包](https://github.com/gumruyanzh/keyslam-packs/tree/main/examples/mx-blue)里已经切好的样本。整段打字录音可以用 `scripts/slice-recording.py` 切成音色包。音色包导入暂时不支持，待实现。切片和包格式写在[开发说明](docs/developing.md)。
+整段打字录音可以用 `scripts/slice-recording.py` 切成音色包。音色包导入暂时不支持，待实现。切片和包格式写在[开发说明](docs/developing.md)。
 
 ## 开源协议与致谢
 
-代码以 [MIT License](LICENSE) 发布。录音仍以 CC0 1.0 发布，作者和出处见上面的音源表。
+代码以 [MIT License](LICENSE) 发布。录音仍以 CC0 1.0 发布，作者和出处见[音源](#音源)。
 
 产品灵感来自 [KuroCat](https://github.com/qianyiai/kurocat)。
 

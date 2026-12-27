@@ -12,7 +12,7 @@
 | `crates/input` | 全局键盘监听。macOS 上是只监听的 Core Graphics 事件 tap。Windows 上是低级键盘钩子。另外还有按键解码和按住状态对账。 |
 | `src-tauri` | Tauri 应用。音频线程用 rodio。还有菜单栏、托盘、设置持久化、权限流程和前端命令。 |
 | `src` | 设置窗口。用 React、Tailwind 和 shadcn/ui。 |
-| `sounds` | 内置音色包。每个子目录一个。启动时全部加载。 |
+| `sounds` | 内置音色包。BoardBeat 支持多种音色。每个子目录一个。启动时全部加载。 |
 | `scripts` | 音色包切片、键盘预渲染、回归检查和发布脚本。音色包导入暂时不支持，待实现。 |
 
 键盘监听的平台代码在 `crates/input`。每个平台分成两层。纯解码在 `mac_keys.rs` 和 `win_keys.rs`。这两份在任何系统上都能跑单元测试。系统调用在 `macos.rs` 和 `windows.rs`。它们只在对应平台编译。应用包 `boardbeat` 里还有按平台编译的菜单、界面语言和托盘。
@@ -226,23 +226,23 @@ pnpm release
 
 音色包导入暂时不支持，待实现。
 
-`scripts/import-keyslam-pack.py` 可以把 Keyslam 格式的音色包转成本项目的格式。MX Blue 就是这样来的。
+`scripts/import-keyslam-pack.py` 可以把 Keyslam 格式的音色包转成本项目的格式。
 
 整段打字录音用 `scripts/slice-recording.py` 切出来。脚本找出每次按下的起音和随后较轻的回弹，并丢掉混进第二次敲击的片段。更低沉的击键分给空格，其次是回车和退格。最后一步是对齐响度。运行脚本需要 ffmpeg 和 numpy。
 
 ```bash
-python3 scripts/slice-recording.py recording.ogg sounds/mx-brown \
-  --id mx-brown --name "MX Brown" --description "轻触 · 声音圆润，段落很轻" \
-  --author majod --title "Mechanical Keyboard Cherry MX Brown" --freesound-id 400167 --gain-db 1.7
+python3 scripts/slice-recording.py recording.ogg sounds/example-pack \
+  --id example-pack --name "Example" --description "家族 · 听感" \
+  --author AUTHOR --title "Recording title" --freesound-id 123456 --gain-db 1.7
 ```
 
-`--gain-db` 微调整体响度。用 `render` 示例给每个音色渲染同一段打字。再用下面的命令测出积分响度，补到和 MX Blue 一样的 -32 LUFS。
+`--gain-db` 微调整体响度。用 `render` 示例给每个音色渲染同一段打字。再用下面的命令测出积分响度，补到同一水平，例如 -32 LUFS。
 
 ```bash
 ffmpeg -i out/typing.wav -af ebur128 -f null -
 ```
 
-音色包格式见 `sounds/*/pack.json`。内置音色的名字和介绍在 `src/messages.json`。介绍写成「家族 · 听感」。托盘菜单用 `—` 把名字和介绍连在一起。音色列表右侧只用 ` · ` 前面的家族。`description` 是没有翻译时的简体中文介绍。每个分组列出按下录音 `down` 和回弹录音 `up`。分组名是 `default`、`space`、`enter`、`backspace` 和 `modifier`。缺失的分组回退到 `default`。在 `sounds/` 下新建一个目录，放入 `pack.json` 和 WAV 文件。下次启动时，它会出现在音色列表里，`cargo test` 也会校验它。
+音色包格式见 `sounds/*/pack.json`。BoardBeat 支持多种音色。内置音色的名字和介绍在 `src/messages.json`。介绍写成「家族 · 听感」。托盘菜单用 `—` 把名字和介绍连在一起。音色列表右侧只用 ` · ` 前面的家族。`description` 是没有翻译时的简体中文介绍。每个分组列出按下录音 `down` 和回弹录音 `up`。分组名是 `default`、`space`、`enter`、`backspace` 和 `modifier`。缺失的分组回退到 `default`。在 `sounds/` 下新建一个目录，放入 `pack.json` 和 WAV 文件。下次启动时，它会出现在音色列表里，`cargo test` 也会校验它。
 
 ## 声音链路
 
