@@ -1,8 +1,8 @@
-# 开发
+# 本机开发与键盘声音
 
-这篇说明怎么在本机验证 BoardBeat，怎么发布，以及怎么更换音色和键盘贴图。安装和日常使用写在[仓库首页](../README.md)。
+开源的 BoardBeat 怎么在本机验证、发布，以及怎么准备键盘声音、节奏和键盘贴图。安装和日常使用写在[仓库首页](../README.md)。
 
-## 项目结构
+## 仓库里有什么
 
 仓库分成这些目录。
 
@@ -12,12 +12,12 @@
 | `crates/input` | 全局键盘监听。macOS 上是只监听的 Core Graphics 事件 tap。Windows 上是低级键盘钩子。另外还有按键解码和按住状态对账。 |
 | `src-tauri` | Tauri 应用。音频线程用 rodio。还有菜单栏、托盘、设置持久化、权限流程和前端命令。 |
 | `src` | 设置窗口。用 React、Tailwind 和 shadcn/ui。 |
-| `sounds` | 内置音色包。每个子目录一个。启动时全部加载。 |
+| `sounds` | 内置音色包。BoardBeat 支持多种音色。每个子目录一套键盘录音。启动时全部加载。 |
 | `scripts` | 音色包切片、键盘预渲染、回归检查和发布脚本。音色包导入暂时不支持，待实现。 |
 
 键盘监听的平台代码在 `crates/input`。每个平台分成两层。纯解码在 `mac_keys.rs` 和 `win_keys.rs`。这两份在任何系统上都能跑单元测试。系统调用在 `macos.rs` 和 `windows.rs`。它们只在对应平台编译。应用包 `boardbeat` 里还有按平台编译的菜单、界面语言和托盘。
 
-## 测试
+## 怎么验证
 
 ```bash
 cargo test --workspace
@@ -55,7 +55,7 @@ cargo clippy -p boardbeat-input --target aarch64-apple-darwin -- -D warnings
 cargo clippy -p boardbeat-input --target x86_64-pc-windows-msvc -- -D warnings
 ```
 
-### 提交信息
+### 提交怎么写
 
 提交信息的第一行写成 `type: subject` 或 `type(scope): subject`。不兼容的改动在冒号前加 `!`。
 
@@ -93,7 +93,7 @@ node scripts/lint-commits.mjs origin/main..HEAD
 
 `pnpm run test:commits` 测试这套检查。
 
-### 键盘预渲染素材
+### 键盘贴图怎么重渲
 
 应用直接使用 `src/assets/keyboard/` 里的 WebP。日常开发和打包不需要安装 Blender。改了键帽轮廓、材质或灯光之后，在仓库根目录用 Blender 5.3 重新渲染。
 
@@ -103,7 +103,7 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/render-keyboard.py
 
 `src/components/keyboard.tsx` 按物理键码和键宽排列按钮，字符单独绘制。`src/components/keyboard.css` 对 120 × 126 像素的无字键帽做九宫格缩放，长键只拉伸中间区域。改了素材尺寸或倒角之后，一起检查 `border-image` 的切片位置。深色经典款复用浅色款的 Esc 和按下贴图。
 
-### 浏览器里的界面检查
+### 在浏览器里看键盘界面
 
 原生 Tauri 窗口只在 macOS 和 Windows 上跑。Linux 上用 Vite 开发服务器加浏览器检查设置窗口和桌面组件页面。先运行 `pnpm run dev`。
 
@@ -140,9 +140,9 @@ await page.goto("http://127.0.0.1:5391");
 
 `scripts/check-keyboard.cjs` 在浏览器里模拟 Tauri 接口，检查两种平台布局和七种窗口尺寸下的音色切换、设置面板、输出设备的选择与插拔、麦克风和播放时自动暂停、组合键、连击、失焦、鼠标试听和减少动态效果。`check:update` 还覆盖发现更新、稍后、进度、验签、安装、失败、重试、托盘入口、三种语言与深浅主题。`check:frost` 检查设置窗口、设置抽屉、下拉菜单、详情对话框和托盘在有无系统材质、深浅外观、减少透明度和增强对比度下的底色，托盘交给原生侧的卡片位置和圆角，以及托盘跟着设置窗口切换外观。截图放在 `out/frost-ui`，可用 `BOARDBEAT_FROST_SHOTS` 改目录。`check:island` 检查设置里桌面组件尺寸和样式两行的顺序、0 到 100 的滑杆不显示像素尺寸、键盘和拖动、关闭组件后的禁用态及繁中和英文的窄窗口；桌面组件页面在三种尺寸下的窗口大小、重新居中和键帽缩放，经典样式从不请求系统材质，毛玻璃底板交给原生侧的卡片位置和圆角、深浅外观和不透明回退。截图放在 `out/island-ui`，可用 `BOARDBEAT_ISLAND_SHOTS` 改目录。浏览器里看不到系统材质本身。可通过 `BOARDBEAT_TEST_URL` 和 `BOARDBEAT_UPDATE_SHOTS` 指定地址和截图目录。实际音频、系统级输入和替换安装仍要在原生应用里验证。
 
-## 实机验收清单
+## 真机上听键盘和声音
 
-下面这些要在 Mac 或 Windows 上用真实键盘验证。
+下面这些要在 Mac 或 Windows 上用真实键盘验证。声音和节奏要对上每一次敲击。
 
 - 在其他应用中打字时有声音，而且原来的应用照常收到输入
 - 长按一个键只有一声按下和一声回弹
@@ -168,12 +168,12 @@ await page.goto("http://127.0.0.1:5391");
 - 毛玻璃样式下，点击组件和底板都穿过去落到下面的窗口。Windows 11 上底板下的模糊层也不挡点击
 - 打开降低透明度、增加对比度或在 Windows 10 上，毛玻璃底板是不透明底。深浅外观切换时，组件跟着变
 
-## 持续集成与发布
+## 集成检查与发版
 
 仓库里有四个 GitHub Actions 工作流。
 
 - `ci` 在 pull request 和推送到 `main` 时运行。Ubuntu 24.04 上的 `check` 做前端的 `pnpm run build`、`pnpm run lint`、`pnpm run format:check`、`pnpm run version:check`、`pnpm run test:release`、`pnpm run test:commits` 和 `pnpm run test:island`。`pnpm run build` 先跑 `tsc`，再用 Vite 打包设置窗口 `index.html` 和桌面组件 `island.html` 两个入口。Rust 侧先装 Tauri 2 的 Linux 系统包和 `libasound2-dev`，再跑 `cargo test --workspace` 和 `cargo clippy --workspace --all-targets -- -D warnings`，应用包 `boardbeat` 也在内。macOS 与 Windows 的键盘监听在同一台机器上对 `boardbeat-input` 交叉 clippy，目标是 `aarch64-apple-darwin` 和 `x86_64-pc-windows-msvc`。`check-macos` 和 `check-windows` 分别在 `macos-latest` 和 `windows-latest` 上先 `pnpm run build`，再跑 `cargo test -p boardbeat` 和 `cargo clippy -p boardbeat --all-targets -- -D warnings`。Intel Mac 的安装包仍由 `build` 打。
-- `commits` 在 pull request 和推送到 `main` 时，用 `node scripts/lint-commits.mjs <base>..<head>` 检查新增提交的提交信息。规则见[提交信息](#提交信息)。
+- `commits` 在 pull request 和推送到 `main` 时，用 `node scripts/lint-commits.mjs <base>..<head>` 检查新增提交的提交信息。规则见[提交怎么写](#提交怎么写)。
 - `build` 在推送到 `main` 时构建安装包，放在该次运行的 Artifacts 里。也可以在 Actions 页面手动运行。受保护的正式版本标签还会触发签名、清单校验和草稿创建。新标签由 `release` 作业推送时，该作业显式派发 `build.yml`。配置和重跑步骤见[发布指南](release.md)。
 - `release` 只在 Actions 页面手动运行。它在 `main` 上执行 `pnpm release`。推送到 `main` 不会发布。
 
@@ -197,7 +197,7 @@ pnpm release
 
 `package.json` 是 `"private": true`。这个流程不把包发到 npm。
 
-### BoardBeat 更新签名与升级兼容
+### 更新签名和升级
 
 应用名和安装包前缀用 `BoardBeat`，可执行文件、脚本路径与工作流附件前缀用 `boardbeat`。Windows 的 `bundle.publisher` 显式设为 `BoardBeat`，避免 Tauri 从历史标识推导发布者。这项元数据不提供 Authenticode 签名。
 
@@ -210,7 +210,7 @@ pnpm release
 
 仅受信任的 `v*` 标签构建应取得生产密钥。启用前保护标签和密钥，备份私钥与密码。公钥文件为 `~/.tauri/boardbeat.key.pub`，将其内容内置到更新器。续发版本沿用同一密钥对。不要把私钥、密码或带密钥的环境文件放进仓库或附件。
 
-#### 历史标识兼容
+#### 旧应用标识怎么过渡
 
 先保留已发布的 `app.keysound.desktop`。修改标识会改变 Tauri 的配置目录，也可能让 WebView 看不到原有偏好。启动时优先读取 `boardbeat.theme`，仅在新值缺失或无效时复制有效的 `keysound.theme`。旧值留给回退版本，后续选择只写新键。
 
@@ -222,29 +222,29 @@ pnpm release
 - **Windows。** 保持 NSIS 产品名、主程序名和安装范围。当前 Tauri CLI 2.13.1 的 NSIS 模板从 `Uninstall\BoardBeat` 的 `UninstallString` 恢复安装位置。发布者变化会切换厂商注册表子键，可能重置安装器语言。保留旧子键供回退使用。验证默认目录和自选目录的覆盖安装、快捷方式、唯一卸载项及卸载后保留数据。
 - **跨版本。** 0.3.1 用户需手动覆盖安装首个带更新器的版本。再验证应用内升级。不要同时改变更新公钥和应用标识。覆盖重复启动、旧副本仍在运行和升级重启，确认只有一个托盘、一个键盘监听和一份音效。新版在注册监听前启用单实例插件。旧版不参与此协议，首次覆盖时需退出全部旧副本。
 
-## 音色包
+## 多种音色怎么准备
 
-音色包导入暂时不支持，待实现。
+BoardBeat 支持多种音色。音色包导入暂时不支持，待实现。
 
-`scripts/import-keyslam-pack.py` 可以把 Keyslam 格式的音色包转成本项目的格式。MX Blue 就是这样来的。
+`scripts/import-keyslam-pack.py` 可以把 Keyslam 格式的音色包转成本项目的格式。
 
-整段打字录音用 `scripts/slice-recording.py` 切出来。脚本找出每次按下的起音和随后较轻的回弹，并丢掉混进第二次敲击的片段。更低沉的击键分给空格，其次是回车和退格。最后一步是对齐响度。运行脚本需要 ffmpeg 和 numpy。
+整段打字录音用 `scripts/slice-recording.py` 切出来。脚本找出每次按下的起音和随后较轻的回弹，并丢掉混进第二次敲击的片段，好让切开的声音仍跟着键盘的节奏。更低沉的击键分给空格，其次是回车和退格。最后一步是对齐响度。运行脚本需要 ffmpeg 和 numpy。
 
 ```bash
-python3 scripts/slice-recording.py recording.ogg sounds/mx-brown \
-  --id mx-brown --name "MX Brown" --description "轻触 · 声音圆润，段落很轻" \
-  --author majod --title "Mechanical Keyboard Cherry MX Brown" --freesound-id 400167 --gain-db 1.7
+python3 scripts/slice-recording.py recording.ogg sounds/example-pack \
+  --id example-pack --name "Example" --description "家族 · 听感" \
+  --author AUTHOR --title "Recording title" --freesound-id 123456 --gain-db 1.7
 ```
 
-`--gain-db` 微调整体响度。用 `render` 示例给每个音色渲染同一段打字。再用下面的命令测出积分响度，补到和 MX Blue 一样的 -32 LUFS。
+`--gain-db` 微调整体响度。用 `render` 示例给每个音色渲染同一段打字。再用下面的命令测出积分响度，补到同一水平，例如 -32 LUFS。
 
 ```bash
 ffmpeg -i out/typing.wav -af ebur128 -f null -
 ```
 
-音色包格式见 `sounds/*/pack.json`。内置音色的名字和介绍在 `src/messages.json`。介绍写成「家族 · 听感」。托盘菜单用 `—` 把名字和介绍连在一起。音色列表右侧只用 ` · ` 前面的家族。`description` 是没有翻译时的简体中文介绍。每个分组列出按下录音 `down` 和回弹录音 `up`。分组名是 `default`、`space`、`enter`、`backspace` 和 `modifier`。缺失的分组回退到 `default`。在 `sounds/` 下新建一个目录，放入 `pack.json` 和 WAV 文件。下次启动时，它会出现在音色列表里，`cargo test` 也会校验它。
+音色包格式见 `sounds/*/pack.json`。BoardBeat 支持多种音色。内置音色的名字和介绍在 `src/messages.json`。介绍写成「家族 · 听感」。托盘菜单用 `—` 把名字和介绍连在一起。音色列表右侧只用 ` · ` 前面的家族。`description` 是没有翻译时的简体中文介绍。每个分组列出按下录音 `down` 和回弹录音 `up`。分组名是 `default`、`space`、`enter`、`backspace` 和 `modifier`。缺失的分组回退到 `default`。在 `sounds/` 下新建一个目录，放入 `pack.json` 和 WAV 文件。下次启动时，它会出现在音色列表里，`cargo test` 也会校验它。
 
-## 声音链路
+## 声音怎样跟着按键走
 
 系统按键事件进入 `boardbeat-input`，归一成物理键的按下、松开、对账释放和重置。音频线程里的 `KeyTracker` 决定哪些事件出声。`VoicePicker` 选录音，并计算增益、音高和声像。`render` 生成这次的声音。输出再乘上滑块音量，然后加上 3 dB。单次击键的峰值被软限制在 −1.5 dBFS 以下。rodio 把声音混到输出设备。macOS 用 CoreAudio。Windows 用 WASAPI。
 
