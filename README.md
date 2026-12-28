@@ -8,6 +8,8 @@ BoardBeat 是开源产品，跑在 Windows 和 macOS 上，停在菜单栏或系
 
 BoardBeat is open source. It plays mechanical-keyboard sound on every key press and release, from the Windows tray and the macOS menu bar, so typing keeps the keyboard's sound and rhythm.
 
+官网首页在 [`website/`](website/)。用浏览器打开 `website/index.html`，或在该目录启动任意静态服务器。下载按钮指向 [GitHub Releases v0.5.0](https://github.com/Yukiniro/boardbeat/releases/tag/v0.5.0)。
+
 ## 键盘、声音和节奏
 
 | 项目 | 说明 |
