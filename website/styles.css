@@ -285,7 +285,20 @@ a {
   box-shadow: 0 24px 60px rgb(8 12 24 / 28%);
 }
 
-.shot-mobile {
+.shot-mobile,
+.shot-en {
+  display: none;
+}
+
+html[data-lang="en"] .shot-zh {
+  display: none;
+}
+
+html[data-lang="en"] .shot-en {
+  display: block;
+}
+
+html[data-lang="en"] .shot-mobile.shot-en {
   display: none;
 }
 
@@ -517,12 +530,18 @@ h2 {
     font-size: 16px;
   }
 
-  .shot-desktop {
+  .shot-desktop,
+  html[data-lang="en"] .shot-desktop.shot-en {
     display: none;
   }
 
-  .shot-mobile {
+  .shot-mobile.shot-zh,
+  html[data-lang="en"] .shot-mobile.shot-en {
     display: block;
+  }
+
+  html[data-lang="en"] .shot-mobile.shot-zh {
+    display: none;
   }
 
   .section {

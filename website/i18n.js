@@ -208,6 +208,12 @@
     document.documentElement.setAttribute("data-lang", resolved);
     document.title = dict.title;
 
+    var shots = document.querySelectorAll("img.shot-zh, img.shot-en");
+    for (var s = 0; s < shots.length; s += 1) {
+      var englishShot = shots[s].classList.contains("shot-en");
+      shots[s].hidden = resolved === "en" ? !englishShot : englishShot;
+    }
+
     var description = document.querySelector('meta[name="description"]');
     if (description) description.setAttribute("content", dict.description);
 
