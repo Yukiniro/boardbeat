@@ -12,7 +12,7 @@
 | `crates/input` | 全局键盘监听。macOS 上是只监听的 Core Graphics 事件 tap。Windows 上是低级键盘钩子。另外还有按键解码和按住状态对账。 |
 | `src-tauri` | Tauri 应用。音频线程用 rodio。还有菜单栏、托盘、设置持久化、权限流程和前端命令。 |
 | `src` | 设置窗口。用 React、Tailwind 和 shadcn/ui。 |
-| `website` | 官网首页。静态 HTML 和 CSS，不进入 Tauri 打包。 |
+| `website` | 官网首页。静态 HTML、CSS 和语言切换脚本，不进入 Tauri 打包。 |
 | `sounds` | 内置音色包。BoardBeat 支持多种音色。每个子目录一套键盘录音。启动时全部加载。 |
 | `scripts` | 音色包切片、键盘预渲染、回归检查和发布脚本。音色包导入暂时不支持，待实现。 |
 
