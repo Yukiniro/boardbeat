@@ -32,6 +32,10 @@ html {
   scroll-behavior: smooth;
 }
 
+html.i18n-pending body {
+  visibility: hidden;
+}
+
 section[id] {
   scroll-margin-top: 84px;
 }
@@ -124,7 +128,39 @@ a {
 
 .header-actions {
   display: flex;
+  align-items: center;
   gap: 10px;
+}
+
+.lang-switch {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 10%);
+  border: 1px solid rgb(255 255 255 / 14%);
+}
+
+.lang-switch button {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgb(255 255 255 / 78%);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lang-switch button[aria-pressed="true"] {
+  background: #fff;
+  color: #1a1e26;
+}
+
+.lang-switch button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 
 .btn {
@@ -447,6 +483,21 @@ h2 {
 
   .header-inner {
     min-height: 60px;
+    gap: 12px;
+  }
+
+  .header-actions {
+    gap: 8px;
+  }
+
+  .lang-switch button {
+    min-height: 30px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+
+  .btn-solid {
+    padding: 0 12px;
   }
 
   .hero {
